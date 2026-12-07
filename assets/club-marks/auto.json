@@ -117,6 +117,15 @@
       "site_url": "https://play.google.com/store/apps/details?id=com.accordiagolf.ag_mobile&hl=ko",
       "source_url": "https://play-lh.googleusercontent.com/67NtMOKLcZ5yyT-ePleQRFRcAzeryFRIkHNJIQg_eokyekgrzRvjeOGQxBG8MrtC2WiaoKbPizJL2paMpbLanQ=s0-br30",
       "added_at": "2026-12-07T08:54:04.750Z"
+    },
+    "가라쓰": {
+      "file": "auto-c685c0930105ab7818c196ba55ed2b6a32ac7e1f0575246b608064032871bc27.png",
+      "background": "#ffffff",
+      "ink": "#111111",
+      "name": "가라쓰 골프클럽",
+      "site_url": "https://www.resol-golf.jp/karatsu/",
+      "source_url": "https://www.resol-golf.jp/assets/local/images/karatsu/common/logo_def.svg",
+      "added_at": "2026-12-07T09:54:07.626Z"
     }
   }
 }

@@ -22,5 +22,13 @@
     "reason": "unverified",
     "checkedAt": 1796633644750,
     "nextTry": 1796720044750
+  },
+  "미정예정금액": {
+    "name": "미정 예정금액",
+    "attempts": 1,
+    "stage": "search",
+    "reason": "unverified",
+    "checkedAt": 1796637247626,
+    "nextTry": 1796723647626
   }
 }
