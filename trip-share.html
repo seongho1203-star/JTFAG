@@ -33,6 +33,17 @@ h2{font-size:19px;letter-spacing:-.02em;margin:0 0 13px}
 .cost-name{color:#41516a;overflow-wrap:anywhere}
 .cost-status{font-size:.82em;color:var(--muted);white-space:nowrap}
 .cost-amount{font-weight:650;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.exchange-focus{padding:12px 14px;border:1px solid var(--line);border-radius:13px;background:var(--pale)}
+.exchange-label{margin-bottom:2px;font-size:13px;font-weight:800;color:var(--blue)}
+.exchange-amount{display:block;color:var(--blue);font-size:26px;line-height:1.25;font-weight:850;font-variant-numeric:tabular-nums}
+.exchange-won{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;margin-top:7px;padding-top:6px;border-top:1px solid var(--line);font-size:14px;font-weight:700}
+.exchange-won b{font-size:18px;font-variant-numeric:tabular-nums}
+.exchange-note{margin-top:4px;font-size:13px;color:var(--muted)}
+.exchange-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0 0}
+.exchange-details>div{padding:7px 9px;border:1px solid var(--line);border-radius:9px}
+.exchange-details dt,.exchange-details small{font-size:13px;font-weight:650;color:var(--muted)}
+.exchange-details dd{margin:2px 0 0;font-size:15px;font-weight:750}
+.exchange-details small{display:block;margin-top:2px}
 .account-copy{border:0;background:var(--pale);color:var(--blue);border-radius:9px;padding:7px 12px;font:inherit;font-weight:750;margin-top:12px}
 .day{position:relative;padding-left:17px;border-left:2px solid #dbe7f7;margin:4px 0 0 7px}
 .day:before{content:"";position:absolute;left:-7px;top:7px;width:12px;height:12px;border-radius:50%;background:#3874c5;border:2px solid white;box-shadow:0 0 0 2px #dbe7f7}
@@ -67,7 +78,7 @@ window.golfers = ['', '', '', ''];
 window.formatNumber = function(n){return Number(n).toLocaleString('ko-KR');};
 </script>
 <script src="trip.js"></script>
-<script src="trip-travel.js"></script>
+<script src="trip-travel.js?rev=exchange-summary"></script>
 <script src="trip-gora.js?rev=share-rating"></script>
 <script>
 (async function(){
@@ -80,6 +91,36 @@ window.formatNumber = function(n){return Number(n).toLocaleString('ko-KR');};
     if(note)text.append(" ",node("span","value-note",note));
     r.append(node("div","label",label),text);
     box.appendChild(r);
+  }
+  function exchangeCard(amounts){
+    var box=card("💱 환전 금액");
+    if(typeof amounts.remaining==="string"){
+      var focus=node("div","exchange-focus");
+      var shortage=amounts.remaining&&amounts.remaining!=="추가 환전 없음";
+      if(shortage)focus.appendChild(node("div","exchange-label","추가 환전 · 일행 전체"));
+      focus.appendChild(node("strong","exchange-amount",amounts.remaining||"추가 환전 없음"));
+      if(amounts.perPersonWon){
+        var won=node("div","exchange-won");
+        won.append(node("span","","1인당 원화"+(amounts.wonCurrency?" · "+amounts.wonCurrency+" 부족분":"")),
+          node("b","",amounts.perPersonWon));
+        focus.appendChild(won);
+      }else if(shortage&&amounts.perPersonWon===""){
+        focus.appendChild(node("div","exchange-note","부족한 통화의 환율 미입력"));
+      }
+      box.appendChild(focus);
+    }
+    var details=node("dl","exchange-details");
+    function detail(label,value,note){
+      if(!value)return;
+      var group=node("div",""),amount=node("dd","",value);
+      if(note)amount.appendChild(node("small","",note));
+      group.append(node("dt","",label),amount);
+      details.appendChild(group);
+    }
+    detail("예상 전체",amounts.total,amounts.perPerson?"1인 "+amounts.perPerson:"");
+    detail("사전 환전",amounts.exchanged);
+    box.appendChild(details);
+    return box;
   }
   function dateLabel(s){if(!/^\d{4}-\d{2}-\d{2}$/.test(s||""))return s||"";var d=new Date(s+"T00:00:00Z");var w="일월화수목금토"[d.getUTCDay()];return (s.slice(0,4)+"."+Number(s.slice(5,7))+"."+Number(s.slice(8,10))+" ("+w+")");}
   function unpack(){
@@ -146,12 +187,7 @@ window.formatNumber = function(n){return Number(n).toLocaleString('ko-KR');};
       content.appendChild(budget);
     }
     if(d.budget&&d.budget.exchange){
-      var exchange=card("💱 환전 금액");
-      row(exchange,"예상 1인",d.budget.exchange.perPerson);
-      row(exchange,"예상 전체",d.budget.exchange.total);
-      row(exchange,"사전 환전",d.budget.exchange.exchanged);
-      row(exchange,"추가 환전",d.budget.exchange.remaining);
-      content.appendChild(exchange);
+      content.appendChild(exchangeCard(d.budget.exchange));
     }
     if((d.budget&&d.budget.toSend)||d.payer||d.account){
       var pay=card("💳 송금 안내");

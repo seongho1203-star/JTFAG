@@ -364,12 +364,39 @@ function tripExchangeEstimate(summary, exchanged) {
     for (const cur of currencies) {
         addCostAmount(remaining, cur, Math.round((totals[cur] - (exchanged[cur] || 0)) * 100) / 100);
     }
+    const shortageCurrencies = Object.keys(remaining);
+    const { cur, fx, people } = summary;
+    // 환율은 설정된 통화의 부족분에만 적용한다. 원 단위 반올림은 인원수로 나눈 뒤 한다.
+    const perPersonWon = fx && remaining[cur] > 0
+        ? moneyText({ [cur]: remaining[cur] / people }, summary)
+        : '';
     return {
         perPerson: currencies.length ? moneyText(perPerson) : '',
         total: currencies.length ? moneyText(totals) : '미결제 외화 경비 없음',
         exchanged: Object.keys(exchanged).length ? moneyText(exchanged) : '미입력',
-        remaining: Object.keys(remaining).length ? moneyText(remaining) : '추가 환전 없음'
+        remaining: shortageCurrencies.length ? moneyText(remaining) : '',
+        perPersonWon,
+        wonCurrency: perPersonWon && shortageCurrencies.length > 1 ? curUnit(cur) : ''
     };
+}
+
+function tripExchangeHtml(exchange) {
+    if (!exchange) return `
+        <div class="trip-sub">환전 금액</div>
+        <div class="trip-hint">미결제 외화 경비가 없습니다.</div>`;
+    return `
+        <div class="trip-sub">환전 금액 <small class="trip-sub-note">미결제 외화 경비 기준</small></div>
+        <div class="trip-exchange-focus">
+            ${exchange.remaining ? '<div class="trip-exchange-label">추가 환전 · 일행 전체</div>' : ''}
+            <strong class="trip-exchange-amount">${exchange.remaining || '추가 환전 없음'}</strong>
+            ${exchange.perPersonWon ? `
+                <div class="trip-exchange-won"><span>1인당 원화${exchange.wonCurrency ? ` · ${exchange.wonCurrency} 부족분` : ''}</span><b>${exchange.perPersonWon}</b></div>`
+                : exchange.remaining ? '<div class="trip-exchange-note">환율 입력 시 1인당 원화 표시</div>' : ''}
+        </div>
+        <dl class="trip-exchange-details">
+            <div><dt>예상 전체</dt><dd>${exchange.total}${exchange.perPerson ? `<small>1인 ${exchange.perPerson}</small>` : ''}</dd></div>
+            <div><dt>사전 환전</dt><dd>${exchange.exchanged}</dd></div>
+        </dl>`;
 }
 
 // 내역 앞에 구분을 붙이되, 내역이 이미 그 말로 시작하면 두 번 적지 않는다(`그린피 그린피 54홀`).
@@ -517,13 +544,6 @@ function costHtml(trip) {
                 <span class="cost-right"><b>${moneyText({ [c.cur]: share })}</b><span class="cost-badge ${c.status}">${COST_STATUS[c.status]}</span></span>
             </div>`;
     }).join('');
-    const exchangeHtml = exchange || tripKind(trip) !== 'domestic' ? `
-            <div class="trip-sub">환전 금액 <small class="trip-sub-note">미결제 외화 경비 기준</small></div>
-            ${exchange ? `${exchange.perPerson ? travelRow('예상 1인', exchange.perPerson, '') : ''}
-                ${travelRow('예상 전체', exchange.total, '')}
-                ${travelRow('사전 환전', exchange.exchanged, '')}
-                ${travelRow('추가 환전', exchange.remaining, '')}`
-                : '<div class="trip-hint">미결제 외화 경비가 없습니다.</div>'}` : '';
     const send = s.byStatus.paid;
     const payer = golfers.includes(trip.payer) ? trip.payer : '';
     const acct = tripAccountText(trip);
@@ -542,8 +562,8 @@ function costHtml(trip) {
                 <span class="cost-total-sub">인원 ${s.people}명${s.fx ? ` · ${FX_CURS[s.cur].base === 100 ? '100' : '1'}${FX_CURS[s.cur].name} = ${formatNumber(s.fx)}원` : ''}</span>
             </div>
             ${statusRow ? `<div class="cost-stats">${statusRow}</div>` : ''}
+            ${exchange || tripKind(trip) !== 'domestic' ? tripExchangeHtml(exchange) : ''}
             <div class="cost-list">${rows}</div>
-            ${exchangeHtml}
             ${sendHtml}
             <div class="trip-actions light"><button type="button" class="trip-link" onclick="editTripCosts()">입력</button></div>
         </div>`;

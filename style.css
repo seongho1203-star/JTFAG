@@ -1276,6 +1276,17 @@ input.course-input { background-color: var(--input-bg); border-color: var(--card
 .cost-stat b { display: block; font-size: 0.8rem; font-weight: 800; color: var(--text-main); word-break: keep-all; overflow-wrap: anywhere; }
 .cost-stat.paid b { color: var(--accent-green, #1f6b45); }
 .cost-stat.plan b { color: #b45309; }
+.trip-exchange-focus { margin-top: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--gold-light); word-break: keep-all; overflow-wrap: anywhere; }
+.trip-exchange-label { margin-bottom: 2px; font-size: 0.73rem; font-weight: 800; color: var(--primary-gold); }
+.trip-exchange-amount { display: block; color: var(--primary-gold); font-size: 1.48rem; line-height: 1.25; font-weight: 900; font-variant-numeric: tabular-nums; }
+.trip-exchange-won { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; margin-top: 7px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--text-main); font-size: 0.79rem; font-weight: 700; }
+.trip-exchange-won b { font-size: 1rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.trip-exchange-note { margin-top: 4px; color: var(--text-sub); font-size: 0.72rem; }
+.trip-exchange-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 6px 0 0; }
+.trip-exchange-details > div { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; word-break: keep-all; overflow-wrap: anywhere; }
+.trip-exchange-details dt, .trip-exchange-details small { color: var(--text-sub); font-size: 0.7rem; font-weight: 600; }
+.trip-exchange-details dd { margin: 2px 0 0; color: var(--text-main); font-size: 0.82rem; font-weight: 750; }
+.trip-exchange-details small { display: block; margin-top: 2px; }
 .cost-list { margin-top: 8px; }
 .cost-row { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line); }
 .cost-row:first-child { border-top: none; }
