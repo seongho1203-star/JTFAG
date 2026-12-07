@@ -38,6 +38,8 @@ h2{font-size:19px;letter-spacing:-.02em;margin:0 0 13px}
 .day:before{content:"";position:absolute;left:-7px;top:7px;width:12px;height:12px;border-radius:50%;background:#3874c5;border:2px solid white;box-shadow:0 0 0 2px #dbe7f7}
 .date{color:var(--blue);font-size:14px;font-weight:800}
 .place{font-size:19px;font-weight:800;margin:3px 0 8px;overflow-wrap:anywhere}
+.gora-rating{display:inline-block;vertical-align:middle;padding:2px 7px;border-radius:6px;background:var(--pale);color:var(--blue);font-size:12px;white-space:nowrap}
+.gora-rating[hidden]{display:none}
 .day-info{display:grid;gap:6px;color:#39485d}
 .map{display:inline-block;margin-top:8px;color:var(--blue);font-weight:750;text-decoration:none}
 .note{color:#38485e;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -59,11 +61,14 @@ h2{font-size:19px;letter-spacing:-.02em;margin:0 0 13px}
 </main>
 <script>
 // 공유 화면은 로그인 없이 여행 한 건만 읽고, 링크 안의 긴 사본 데이터는 기존 링크를 위해 지원한다.
+const SUPABASE_URL = 'https://xhulylksiexhtifyrokp.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhodWx5bGtzaWV4aHRpZnlyb2twIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYwODM0MTIsImV4cCI6MjEwMTY1OTQxMn0.gm2uMhOopFg1ZkAiFL-E_ZUB6jGi0Pwyj6fSvAuSmPg';
 window.golfers = ['', '', '', ''];
 window.formatNumber = function(n){return Number(n).toLocaleString('ko-KR');};
 </script>
 <script src="trip.js"></script>
 <script src="trip-travel.js"></script>
+<script src="trip-gora.js?rev=share-rating"></script>
 <script>
 (async function(){
   var kindNames={domestic:"국내 여행",japan:"일본 여행",abroad:"해외 여행"};
@@ -88,18 +93,16 @@ window.formatNumber = function(n){return Number(n).toLocaleString('ko-KR');};
     var p=new URLSearchParams(location.search),idx=p.get('i'),id=p.get('t');
     if(!/^(0|[1-9]\d{0,2})$/.test(idx||'')||!/^[\w-]{1,40}$/.test(id||''))throw new Error('invalid link');
     // PostgREST의 JSON 경로 선택으로 이 여행 한 건만 받는다. 다른 리그 자료는 응답에 넣지 않는다.
-    var base='https://xhulylksiexhtifyrokp.supabase.co';
-    var key='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhodWx5bGtzaWV4aHRpZnlyb2twIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODYwODM0MTIsImV4cCI6MjEwMTY1OTQxMn0.gm2uMhOopFg1ZkAiFL-E_ZUB6jGi0Pwyj6fSvAuSmPg';
-    var url=new URL(base+'/rest/v1/jtfag_league');
+    var url=new URL(SUPABASE_URL+'/rest/v1/jtfag_league');
     url.searchParams.set('id','eq.1');
     url.searchParams.set('select','shared_trip:payload->trips->'+idx);
-    var res=await fetch(url,{headers:{apikey:key,Authorization:'Bearer '+key},cache:'no-store'});
+    var res=await fetch(url,{headers:{apikey:SUPABASE_ANON_KEY,Authorization:'Bearer '+SUPABASE_ANON_KEY},cache:'no-store'});
     if(!res.ok)throw new Error('fetch failed');
     var rows=await res.json(),trip=rows[0]&&rows[0].shared_trip;
     if(!trip||trip.id!==id)throw new Error('trip missing');
-    return tripSharePayload(trip);
+    return trip;
   }
-  function render(d){
+  function render(d,sourceDays){
     document.title=(d.title||"여행")+" · 공유 일정";
     var days=Array.isArray(d.days)?d.days:[];
     var rounds=days.filter(function(x){return x.golf&&x.course;}).length;
@@ -165,10 +168,19 @@ window.formatNumber = function(n){return Number(n).toLocaleString('ko-KR');};
       content.appendChild(pay);
     }
     var itinerary=card("🗓️ 날짜별 일정");
+    var ratingRows=[];
     days.forEach(function(day){
       var section=node("div","day");
       section.appendChild(node("div","date",dateLabel(day.date)+(day.area?" · "+day.area:"")));
-      section.appendChild(node("div","place",day.golf===false?"라운드 없음":day.course||"골프장 미정"));
+      var place=node("div","place",day.golf===false?"라운드 없음":day.course||"골프장 미정");
+      if(d.kind==="japan"&&day.golf!==false&&day.course&&typeof tripGoraRating==="function"){
+        var source=sourceDays.get(day.date)||day;
+        var badge=node("span","gora-rating");
+        badge.hidden=true;
+        place.append(" ",badge);
+        ratingRows.push({source:source,badge:badge});
+      }
+      section.appendChild(place);
       var info=node("div","day-info");
       if(day.golf!==false){
         if(day.tee)info.appendChild(node("div","", "🕒 티오프 "+day.tee));
@@ -189,6 +201,19 @@ window.formatNumber = function(n){return Number(n).toLocaleString('ko-KR');};
       itinerary.appendChild(section);
     });
     content.appendChild(itinerary);
+    if(ratingRows.length){
+      var paintRatings=function(){
+        ratingRows.forEach(function(row){
+          var rating=tripGoraRating(row.source);
+          if(!rating)return;
+          row.badge.textContent="GORA ★ "+rating.toFixed(1);
+          row.badge.setAttribute("aria-label","라쿠텐 GORA 평점 5점 만점에 "+rating.toFixed(1)+"점");
+          row.badge.hidden=false;
+        });
+      };
+      paintRatings();
+      loadTripGoraRatings(ratingRows.map(function(row){return row.source;}),paintRatings);
+    }
     if(Array.isArray(d.pack)&&d.pack.length){
       var pack=card("🎒 준비물"),tags=node("div","tags");
       d.pack.forEach(function(item){tags.appendChild(node("span","tag",item));});
@@ -198,9 +223,10 @@ window.formatNumber = function(n){return Number(n).toLocaleString('ko-KR');};
   }
   try{
     var current=!!location.search;
-    var data=current?await loadCurrentTrip():unpack();
+    var trip=current?await loadCurrentTrip():null;
+    var data=trip?tripSharePayload(trip):unpack();
     if(!data||(data.v!==1&&data.v!==2))throw new Error("missing");
-    render(data);
+    render(data,new Map((trip?tripDays(trip):[]).map(function(day){return [day.date,day];})));
     if(current)document.querySelector('.footer').textContent='이 페이지를 열면 최신 여행 일정이 표시됩니다.';
   }
   catch(e){

@@ -472,7 +472,7 @@ function tripGoraRating(day) {
     const target = tripGoraRatingTarget(day);
     return (target && tripGoraRatings.get(target.key)?.rating) || goraRating(day.gora?.rating);
 }
-function loadTripGoraRatings(days) {
+function loadTripGoraRatings(days, onRating = refreshTripPage) {
     for (const day of days) {
         if (!day.course || noRound(day) || goraRating(day.gora?.rating)) continue;
         const target = tripGoraRatingTarget(day);
@@ -493,7 +493,7 @@ function loadTripGoraRatings(days) {
                 if (matches.length === 1) rating = goraRating(matches[0].evaluation);
             } catch (_) { /* 조회 실패 시 평점을 표시하지 않고 나중에 재시도한다. */ }
             tripGoraRatings.set(target.key, { rating, until: Date.now() + (rating ? 86400000 : 300000) });
-            if (rating) refreshTripPage();
+            if (rating) onRating();
         });
     }
 }
