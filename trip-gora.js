@@ -763,11 +763,11 @@ function renderGoraResult() {
                 ${it.km !== null ? `📍 직선 ${it.km.toFixed(0)}km · 차로 약 ${driveMinutes(it.km)}분` : '📍 거리 모름'}
                 ${low ? ` · 💴 ¥${low.price.toLocaleString()}~` : ''}${plans.length ? ` · 플랜 ${plans.length}개` : ''}${it.rating ? ` · ⭐${it.rating.toFixed(1)}` : ''}
             </div>
-            ${shown.length ? `<div class="gora-plans">${shown.map(p => goraPlanHtml(p, it)).join('')}${plans.length > shown.length ? `<a class="gora-plan more" href="${escapeHtml(it.url || goraSearchUrl(it.name))}" target="_blank" rel="noopener" onclick="return openGoraLink(this.href)">외 ${plans.length - shown.length}개 플랜 — GORA에서 보기 ›</a>` : ''}</div>` : ''}
+            ${shown.length ? `<div class="gora-plans">${shown.map((p, j) => `<div class="gora-plan-option">${goraPlanHtml(p, it)}<button type="button" class="trip-btn" onclick="importGoraPlan(${i}, ${j})">일정에<br>불러오기</button></div>`).join('')}${plans.length > shown.length ? `<a class="gora-plan more" href="${escapeHtml(it.url || goraSearchUrl(it.name))}" target="_blank" rel="noopener" onclick="return openGoraLink(this.href)">외 ${plans.length - shown.length}개 플랜 — GORA에서 보기 ›</a>` : ''}</div>` : ''}
             ${it.address ? `<div class="gora-item-meta addr">${escapeHtml(koAddress(it.address))}</div>` : ''}
             <div class="trip-actions">
                 <a class="trip-btn" href="${escapeHtml(it.url)}" target="_blank" rel="noopener" onclick="return openGoraLink(this.href)">🎫 GORA에서 예약</a>
-                <button type="button" class="trip-btn primary" onclick="pickGoraCourse(${i})">예약 완료</button>
+                <button type="button" class="trip-btn primary" onclick="pickGoraCourse(${i})">골프장만 등록</button>
             </div>
         </div>`;
     }).join('') + rawLink;
@@ -784,20 +784,45 @@ function goraPlanHtml(p, it) {
         + `<small>${escapeHtml(goraPlanKo(p.name))}</small></a>`;
 }
 
+function goraDaySelection(it, url) {
+    return {
+        course: it.ko || it.name,
+        area: koPref(it.address) || (it.address.match(/^(.+?[都道府県])/) || [])[1] || '',
+        geo: it.geo,
+        gora: { id: it.id || null, url: /google\.com\/search/.test(url) ? '' : (url || ''), ...(it.ko ? { ja: it.name } : {}),
+            ...(goraRating(it.rating) ? { rating: goraRating(it.rating) } : {}) }
+    };
+}
+function applyGoraDaySelection(day, selection) {
+    if (selection.geo) {
+        day.lat = +selection.geo.lat.toFixed(5);
+        day.lon = +selection.geo.lon.toFixed(5);
+    }
+    day.gora = selection.gora;
+}
+function importGoraPlan(i, j) {
+    const it = gora.items[i];
+    const plan = it && (it.fit || it.plans)[j];
+    const trip = findTrip(tripOpenId);
+    const day = trip && tripDays(trip).find(d => d.date === gora.date);
+    if (!plan || !day) return;
+    const selection = goraDaySelection(it, plan.url || it.url);
+    closeGora();
+    previewTripGoraPlan(trip, day, selection, plan);
+}
 function pickGoraCourse(i) {
     const it = gora.items[i];
     const date = gora.date;
     if (!it || !date) return;
-    const area = koPref(it.address) || (it.address.match(/^(.+?[都道府県])/) || [])[1] || '';
+    const selection = goraDaySelection(it, it.url);
     const ok = editTrip(t => {
         const d = t.days.find(x => x.date === date);
         if (!d) return false;
-        d.course = it.ko || it.name;
+        d.course = selection.course;
         delete d.golf;
-        if (area && !d.area) d.area = area;
-        if (it.geo) { d.lat = +it.geo.lat.toFixed(5); d.lon = +it.geo.lon.toFixed(5); } else { delete d.lat; delete d.lon; }
-        d.gora = { id: it.id || null, url: /google\.com\/search/.test(it.url) ? '' : (it.url || ''), ...(it.ko ? { ja: it.name } : {}),
-            ...(goraRating(it.rating) ? { rating: goraRating(it.rating) } : {}) };
+        if (selection.area && !d.area) d.area = selection.area;
+        delete d.lat; delete d.lon;
+        applyGoraDaySelection(d, selection);
     }, `✅ ${isoLabel(date)} 골프장을 지정했습니다. 예약은 GORA에서 진행해 주세요.`);
     if (ok) { closeGora(); renderTripPage(); }
 }

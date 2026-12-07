@@ -939,6 +939,8 @@ body:has(#imageViewModal.active) #customToast { bottom: calc(120px + env(safe-ar
 .gora-sub { font-weight: 500; color: #94a3b8; font-size: 0.68rem; margin-left: 4px; }
 .gora-hint.warn { color: #b45309; }
 .gora-plans { margin-top: 5px; display: flex; flex-direction: column; gap: 4px; }
+.gora-plan-option { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
+.gora-plan-option > .trip-btn { text-align: center; align-self: stretch; }
 .gora-plan { text-decoration: none; color: inherit; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 5px 7px; border-radius: 8px; background: #f8fafc; font-size: 0.72rem; }
 .gora-plan small { flex: 1 1 100%; color: #64748b; font-size: 0.66rem; word-break: keep-all; overflow-wrap: anywhere; }
 .gora-plan.more { background: none; padding: 0 2px; color: #94a3b8; font-size: 0.66rem; }
