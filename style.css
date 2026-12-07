@@ -941,6 +941,8 @@ body:has(#imageViewModal.active) #customToast { bottom: calc(120px + env(safe-ar
 .gora-plans { margin-top: 5px; display: flex; flex-direction: column; gap: 4px; }
 .gora-plan-option { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; }
 .gora-plan-option > .trip-btn { text-align: center; align-self: stretch; }
+.gora-more-plans > summary { padding: 8px; border: 1px solid var(--line); border-radius: 8px; color: var(--primary-gold); cursor: pointer; font-size: .75rem; font-weight: 700; }
+.gora-more-plans:not([open]) .gora-more-close, .gora-more-plans[open] .gora-more-open { display: none; }
 .gora-plan { text-decoration: none; color: inherit; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 5px 7px; border-radius: 8px; background: #f8fafc; font-size: 0.72rem; }
 .gora-plan small { flex: 1 1 100%; color: #64748b; font-size: 0.66rem; word-break: keep-all; overflow-wrap: anywhere; }
 .gora-plan.more { background: none; padding: 0 2px; color: #94a3b8; font-size: 0.66rem; }

@@ -747,12 +747,13 @@ function renderGoraResult() {
     if (gora.busy) { box.innerHTML = `<div class="gora-hint" id="goraProgress">라쿠텐 GORA 조회 중…</div><div class="gora-hint">처음 조회하는 지역은 골프장 위치 정보 수신으로 10~20초 소요됩니다.</div>`; return; }
     if (!gora.items.length && gora.all.length) { box.innerHTML = `<div class="gora-hint">조건에 맞는 골프장이 없습니다. 검색된 ${gora.all.length}곳이 모두 조건에서 제외되었습니다. 조건을 완화해 보세요.</div>${gora.fnote ? `<div class="gora-hint">${escapeHtml(gora.fnote)}</div>` : ''}` + rawLink; return; }
     if (!gora.items.length) { box.innerHTML = gora.base && gora._searched ? '<div class="gora-hint">해당일 예약 가능한 골프장이 없습니다. 범위나 금액 조건을 넓혀 보세요. (예약은 통상 2~3개월 전부터 가능합니다)</div>' + rawLink : ''; return; }
+    const expanded = new Set([...box.querySelectorAll('.gora-more-plans[open]')].map(el => el.dataset.course));
     box.innerHTML = `<div class="gora-hint">${gora.items.length}곳 · 거리순${gora.hidden ? ` · 조건 미충족 ${gora.hidden}곳 제외` : ''}${gora.note ? ' · ' + escapeHtml(gora.note) : ''}</div>
         ${gora.fnote ? `<div class="gora-hint warn">${escapeHtml(gora.fnote)}</div>` : ''}
         <div class="gora-tip">💡 지도의 번호를 누르면 해당 골프장 목록으로, 목록의 번호를 누르면 지도 위치로 이동합니다.<br>예약 페이지는 ${IS_IOS ? '<b>사파리</b>로 열립니다. 주소창 왼쪽 <b>가가</b> → <b>번역 → 한국어</b>' : '일본어입니다. 브라우저 메뉴의 <b>번역 → 한국어</b>'}를 선택하면 한국어로 표시됩니다.</div>` + gora.items.map((it, i) => {
         const plans = it.fit || it.plans;
         const low = plans.find(p => p.price);
-        const shown = plans.slice(0, 3);
+        const courseKey = String(it.id || it.name);
         return `
         <div class="gora-item" id="goraItem${i}">
             <div class="gora-item-top">
@@ -763,7 +764,7 @@ function renderGoraResult() {
                 ${it.km !== null ? `📍 직선 ${it.km.toFixed(0)}km · 차로 약 ${driveMinutes(it.km)}분` : '📍 거리 모름'}
                 ${low ? ` · 💴 ¥${low.price.toLocaleString()}~` : ''}${plans.length ? ` · 플랜 ${plans.length}개` : ''}${it.rating ? ` · ⭐${it.rating.toFixed(1)}` : ''}
             </div>
-            ${shown.length ? `<div class="gora-plans">${shown.map((p, j) => `<div class="gora-plan-option">${goraPlanHtml(p, it)}<button type="button" class="trip-btn" onclick="importGoraPlan(${i}, ${j})">일정에<br>불러오기</button></div>`).join('')}${plans.length > shown.length ? `<a class="gora-plan more" href="${escapeHtml(it.url || goraSearchUrl(it.name))}" target="_blank" rel="noopener" onclick="return openGoraLink(this.href)">외 ${plans.length - shown.length}개 플랜 — GORA에서 보기 ›</a>` : ''}</div>` : ''}
+            ${goraPlanListHtml(plans, it, i, courseKey, expanded.has(courseKey))}
             ${it.address ? `<div class="gora-item-meta addr">${escapeHtml(koAddress(it.address))}</div>` : ''}
             <div class="trip-actions">
                 <a class="trip-btn" href="${escapeHtml(it.url)}" target="_blank" rel="noopener" onclick="return openGoraLink(this.href)">🎫 GORA에서 예약</a>
@@ -771,6 +772,21 @@ function renderGoraResult() {
             </div>
         </div>`;
     }).join('') + rawLink;
+}
+
+function goraPlanListHtml(plans, course, courseIndex, courseKey, expanded) {
+    if (!plans.length) return '';
+    const pageSize = 3;
+    const row = (plan, index) => `<div class="gora-plan-option">${goraPlanHtml(plan, course)}
+        <button type="button" class="trip-btn" onclick="importGoraPlan(${courseIndex}, ${index})">일정에<br>불러오기</button></div>`;
+    const remaining = plans.length - pageSize;
+    return `<div class="gora-plans">
+        ${plans.slice(0, pageSize).map(row).join('')}
+        ${remaining > 0 ? `<details class="gora-more-plans" data-course="${escapeHtml(courseKey)}"${expanded ? ' open' : ''}>
+            <summary><span class="gora-more-open">나머지 플랜 ${remaining}개 보기</span><span class="gora-more-close">추가 플랜 접기</span></summary>
+            <div class="gora-plans">${plans.slice(pageSize).map((plan, index) => row(plan, pageSize + index)).join('')}</div>
+        </details>` : ''}
+    </div>`;
 }
 
 // 플랜 한 줄을 누르면 그 날짜·그 플랜의 GORA 예약 페이지로 간다(사용자 요청).
