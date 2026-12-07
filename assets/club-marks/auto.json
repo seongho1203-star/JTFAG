@@ -126,6 +126,15 @@
       "site_url": "https://www.resol-golf.jp/karatsu/",
       "source_url": "https://www.resol-golf.jp/assets/local/images/karatsu/common/logo_def.svg",
       "added_at": "2026-12-07T09:54:07.626Z"
+    },
+    "사가로열": {
+      "file": "auto-dc09485e8261e24638215795ce92c61f05948120f79fbc5057bc93bf57799de1.png",
+      "background": "#FFFFFF",
+      "ink": "#0B3C8C",
+      "name": "사가 로열 골프클럽",
+      "site_url": "https://www.daiwaroyalgolf.jp/saga_gc/",
+      "source_url": "https://www.daiwaroyalgolf.jp/saga_gc/images/logo.png?20260423",
+      "added_at": "2026-12-07T22:14:36.200Z"
     }
   }
 }

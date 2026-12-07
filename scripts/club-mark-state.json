@@ -30,5 +30,15 @@
     "reason": "unverified",
     "checkedAt": 1796637247626,
     "nextTry": 1796723647626
+  },
+  "덴잔": {
+    "name": "덴잔 컨트리클럽",
+    "attempts": 1,
+    "stage": "download",
+    "reason": "unverified",
+    "why": "자료 크기 제한 초과",
+    "site_url": "https://tccgolf.com/",
+    "checkedAt": 1796681676200,
+    "nextTry": 1796768076200
   }
 }
