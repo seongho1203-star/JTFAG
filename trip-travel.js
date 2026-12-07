@@ -762,6 +762,7 @@ function tripLineHtml(trip, days, today, openDate) {
         const open = openDate === d.date;
         const last = i === days.length - 1;
         const off = noRound(d), back = off ? dayFlight(trip, d) : '';
+        const rating = !off && d.course && tripKind(trip) === 'japan' ? tripGoraRating(d) : 0;
         const sub = open ? '' : off ? ((back || d.stay) ? `<span class="tl-sub">${back ? `복귀편 ${escapeHtml(back)}` : `숙소 ${escapeHtml(d.stay)}`}</span>` : '')
             : `<span class="tl-sub">티오프 ${d.tee ? escapeHtml(d.tee) : '미정'}${!d.stay && homeDay(trip, d) ? '' : ` · 숙소 ${d.stay ? escapeHtml(d.stay) : '미정'}`}</span>`;
         return `
@@ -770,7 +771,7 @@ function tripLineHtml(trip, days, today, openDate) {
             <div class="tl-body">
                 <button type="button" class="tl-sum" onclick="toggleTripDay('${d.date}')" aria-expanded="${open}">
                     <span class="tl-when">${isoLabel(d.date, true)}${d.area ? ` · ${escapeHtml(d.area)}` : ''}${st === 'now' ? ' <b class="tl-today">오늘</b>' : ''}</span>
-                    <span class="tl-course${off ? ' off' : d.course ? '' : ' empty'}">${off ? (i === days.length - 1 ? '라운드 없음 · 귀가' : '라운드 없음') : d.course ? escapeHtml(d.course) : '골프장 미정'}</span>
+                    <span class="tl-course${off ? ' off' : d.course ? '' : ' empty'}">${off ? (i === days.length - 1 ? '라운드 없음 · 귀가' : '라운드 없음') : d.course ? escapeHtml(d.course) : '골프장 미정'}${rating ? ` <span class="tl-gora-rating" aria-label="라쿠텐 GORA 평점 5점 만점에 ${rating.toFixed(1)}점">GORA ★ ${rating.toFixed(1)}</span>` : ''}</span>
                     ${sub}
                     <svg class="tl-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
                 </button>
@@ -897,6 +898,7 @@ function renderTripPage() {
     setTripBody(body, tripChipsHtml() + tripHeroHtml(trip, days, today) + tripShareActionHtml(trip) + tripTilesHtml(trip)
         + tripLineHtml(trip, days, today, openDate) + travelHtml(trip) + costHtml(trip) + packHtml(trip) + memo);
     days.forEach(d => { if (d.date === openDate && d.date >= today && d.course) loadTripWeather(d); });
+    if (tripKind(trip) === 'japan' && document.getElementById('appContainer')?.dataset.page === 'trip') loadTripGoraRatings(days);
 }
 
 function editTripDay(date) { tripEditing = date; renderTripPage(); }

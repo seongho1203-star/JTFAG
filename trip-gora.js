@@ -440,10 +440,62 @@ async function goraCall(api, params, tries = 2) {
         if (detail === '{}') detail = '';
         return { error: 'api', message: [out.status, out.message, out.error, detail.slice(0, 400)].filter(Boolean).join(' · ') };
     }
-    const raw = data.Items || data.items || [];
+    const raw = data.Items || data.items || (api === 'detail' && data.Item ? [data.Item] : []);
     const items = raw.map(x => x && x.Item ? x.Item : x).filter(Boolean);
     if (items[0] && !gora.raw[api]) gora.raw[api] = items[0];   // 문제를 알릴 때 보여 줄 원본 한 건
     return { items, count: data.count, pageCount: data.pageCount };
+}
+
+function goraRating(value) {
+    const rating = Number(value);
+    return rating > 0 && rating <= 5 ? rating : 0;
+}
+
+// 직접 입력한 일정도 공식 골프장 ID를 확인한 이름은 바로 조회한다.
+const GORA_COURSE_IDS = new Map([
+    ['니조', '400037'], ['니죠', '400037'], ['二丈', '400037'],
+    ['가라쓰', '410001'], ['가라츠', '410001'], ['카라츠', '410001'], ['唐津', '410001']
+]);
+const tripGoraRatings = new Map();
+let tripGoraRatingQueue = Promise.resolve();
+function goraCourseKey(name) {
+    return String(name || '').normalize('NFKC').replace(/【[^】]*】/g, '').toLowerCase()
+        .replace(/\s+/g, '').replace(/(?:컨트리클럽|골프클럽|カントリークラブ|ゴルフ倶楽部|ゴルフクラブ|cc|gc)$/, '');
+}
+function tripGoraRatingTarget(day) {
+    const id = String(day.gora?.id || GORA_COURSE_IDS.get(goraCourseKey(day.course)) || '');
+    if (/^\d{1,10}$/.test(id)) return { key: 'id:' + id, id };
+    const name = String(day.gora?.ja || day.course || '').trim();
+    return name ? { key: 'name:' + name, name } : null;
+}
+function tripGoraRating(day) {
+    const target = tripGoraRatingTarget(day);
+    return (target && tripGoraRatings.get(target.key)?.rating) || goraRating(day.gora?.rating);
+}
+function loadTripGoraRatings(days) {
+    for (const day of days) {
+        if (!day.course || noRound(day) || goraRating(day.gora?.rating)) continue;
+        const target = tripGoraRatingTarget(day);
+        if (!target) continue;
+        const cached = tripGoraRatings.get(target.key);
+        if (cached && (cached.pending || Date.now() < cached.until)) continue;
+        tripGoraRatings.set(target.key, { pending: true });
+        tripGoraRatingQueue = tripGoraRatingQueue.then(async () => {
+            let rating = 0;
+            try {
+                const res = target.id
+                    ? await goraCall('detail', { golfCourseId: target.id, elements: 'golfCourseId,evaluation' })
+                    : await goraCall('course', { keyword: target.name, hits: 30 });
+                const matches = (res.items || []).filter(item => target.id
+                    ? String(item.golfCourseId) === target.id
+                    : [item.golfCourseName, item.golfCourseAbbr, koName(item.golfCourseNameKana)].some(name =>
+                        name && goraCourseKey(name) === goraCourseKey(target.name)));
+                if (matches.length === 1) rating = goraRating(matches[0].evaluation);
+            } catch (_) { /* 조회 실패 시 평점을 표시하지 않고 나중에 재시도한다. */ }
+            tripGoraRatings.set(target.key, { rating, until: Date.now() + (rating ? 86400000 : 300000) });
+            if (rating) refreshTripPage();
+        });
+    }
 }
 
 // 위도·경도를 도(°)로 맞춘다. 라쿠텐은 API에 따라 초(″) 단위로 주기도 해서, 180을 넘으면 초로 본다.
@@ -744,7 +796,8 @@ function pickGoraCourse(i) {
         delete d.golf;
         if (area && !d.area) d.area = area;
         if (it.geo) { d.lat = +it.geo.lat.toFixed(5); d.lon = +it.geo.lon.toFixed(5); } else { delete d.lat; delete d.lon; }
-        d.gora = { id: it.id || null, url: /google\.com\/search/.test(it.url) ? '' : (it.url || ''), ...(it.ko ? { ja: it.name } : {}) };
+        d.gora = { id: it.id || null, url: /google\.com\/search/.test(it.url) ? '' : (it.url || ''), ...(it.ko ? { ja: it.name } : {}),
+            ...(goraRating(it.rating) ? { rating: goraRating(it.rating) } : {}) };
     }, `✅ ${isoLabel(date)} 골프장을 지정했습니다. 예약은 GORA에서 진행해 주세요.`);
     if (ok) { closeGora(); renderTripPage(); }
 }

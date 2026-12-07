@@ -1569,6 +1569,7 @@ button.bdg-member { font-family: inherit; color: inherit; cursor: pointer; -webk
 .tl-today { color: var(--primary-gold); font-weight: 800; }
 .tl-course { font-size: clamp(0.86rem, 3.8vw, 0.95rem); font-weight: 800; line-height: 1.35; word-break: keep-all; }
 .tl-course.empty { color: var(--text-sub); font-weight: 700; }
+.tl-gora-rating { display: inline-block; padding: 1px 6px; border-radius: 5px; background: var(--gold-light); color: var(--primary-gold); font-size: .72rem; font-weight: 700; white-space: nowrap; }
 .tl-item.done .tl-course { color: #6b7075; }
 .tl-sub { font-size: clamp(0.7rem, 2.9vw, 0.76rem); color: var(--text-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tl-chev { position: absolute; right: 0; top: 12px; width: 16px; height: 16px; fill: none; stroke: #b0b4b8; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.2s ease; }

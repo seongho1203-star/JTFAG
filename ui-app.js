@@ -342,6 +342,7 @@ function showPage(name, top) {
     if (typeof updateNewInfoIndicators === 'function') updateNewInfoIndicators();
     try { sessionStorage.setItem('jtfag_page', name); } catch (e) {}
     window.scrollTo(0, typeof top === 'number' ? top : 0);
+    if (!same && name === 'trip' && typeof refreshTripPage === 'function') refreshTripPage();
     if (!same && name === 'detail') {
         requestAnimationFrame(() => { if (typeof jumpToLatestRound === 'function') jumpToLatestRound(); forceTableReflow(); });
     }
