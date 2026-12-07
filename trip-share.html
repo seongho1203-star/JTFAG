@@ -146,9 +146,11 @@ window.formatNumber = function(n){return Number(n).toLocaleString('ko-KR');};
       content.appendChild(budget);
     }
     if(d.budget&&d.budget.exchange){
-      var exchange=card("💱 예상 환전 금액");
-      row(exchange,"1인",d.budget.exchange.perPerson);
-      row(exchange,"전체",d.budget.exchange.total);
+      var exchange=card("💱 환전 금액");
+      row(exchange,"예상 1인",d.budget.exchange.perPerson);
+      row(exchange,"예상 전체",d.budget.exchange.total);
+      row(exchange,"사전 환전",d.budget.exchange.exchanged);
+      row(exchange,"추가 환전",d.budget.exchange.remaining);
       content.appendChild(exchange);
     }
     if((d.budget&&d.budget.toSend)||d.payer||d.account){

@@ -341,7 +341,16 @@ function costSummary(trip) {
     return { items, people, fx, cur, total, byStatus };
 }
 
-function tripExchangeEstimate(summary) {
+function tripPreExchange(trip) {
+    const result = {};
+    for (const cur of Object.keys(FX_CURS)) {
+        const value = Number(trip?.preExchange?.[cur] || 0);
+        if (Number.isFinite(value) && value > 0) result[cur] = value;
+    }
+    return result;
+}
+
+function tripExchangeEstimate(summary, exchanged) {
     const totals = {};
     const perPerson = {};
     for (const item of summary.items) {
@@ -349,7 +358,18 @@ function tripExchangeEstimate(summary) {
         addCostAmount(totals, item.cur, item.unit === 'total' ? item.amt : item.amt * summary.people);
         addCostAmount(perPerson, item.cur, costShare(item, summary.people));
     }
-    return Object.keys(totals).length ? { perPerson: moneyText(perPerson), total: moneyText(totals) } : null;
+    const currencies = Object.keys(totals);
+    if (!currencies.length && !Object.keys(exchanged).length) return null;
+    const remaining = {};
+    for (const cur of currencies) {
+        addCostAmount(remaining, cur, Math.round((totals[cur] - (exchanged[cur] || 0)) * 100) / 100);
+    }
+    return {
+        perPerson: currencies.length ? moneyText(perPerson) : '',
+        total: currencies.length ? moneyText(totals) : '미결제 외화 경비 없음',
+        exchanged: Object.keys(exchanged).length ? moneyText(exchanged) : '미입력',
+        remaining: Object.keys(remaining).length ? moneyText(remaining) : '추가 환전 없음'
+    };
 }
 
 // 내역 앞에 구분을 붙이되, 내역이 이미 그 말로 시작하면 두 번 적지 않는다(`그린피 그린피 54홀`).
@@ -439,6 +459,8 @@ function costAmtTidy(el) { const n = costNum(el.value); el.value = n ? formatNum
 function costHtml(trip) {
     if (tripEditing === 'costs' && costDraft) {
         const d = costDraft;
+        const exchangeCurrencies = Object.keys(FX_CURS).filter(cur =>
+            cur === d.cur || Object.hasOwn(d.exchangeInputs, cur) || d.fees.some(fee => fee.cur === cur));
         return `
         <div class="trip-day editing" id="tripCostCard">
             <div class="trip-day-head">💰 여행 경비</div>
@@ -461,7 +483,9 @@ function costHtml(trip) {
                     <select class="cost-status" data-date="${c.date}" aria-label="${escapeHtml(c.title)} 그린피 결제 상태">${costOpt(COST_STATUS, c.status)}</select>
                 </div>`).join('')}</div>
             <div class="trip-hint">금액과 통화는 일자별 일정에서 수정합니다.</div>` : ''}
-            <div class="trip-hint">미결제 외화 경비는 저장 후 예상 환전 금액에 반영됩니다.</div>
+            ${exchangeCurrencies.length ? `
+            <div class="trip-sub">사전 환전 금액 <small class="trip-sub-note">일행 전체 기준</small></div>
+            ${exchangeCurrencies.map(cur => `<label class="trip-field row"><span>${FX_CURS[cur].name}</span><input class="cost-exchanged" data-cur="${cur}" type="text" maxlength="18" inputmode="decimal" autocomplete="off" aria-label="사전 환전 금액 ${cur}" placeholder="준비한 금액" value="${escapeHtml(d.exchangeInputs[cur] || '')}"></label>`).join('')}` : ''}
             <div class="trip-sub">송금 안내</div>
             <label class="trip-field row"><span>총무</span><select id="costPayer"><option value="">미지정</option>${golfers.map(n => `<option value="${escapeHtml(n)}"${n === d.payer ? ' selected' : ''}>${escapeHtml(n)}</option>`).join('')}</select></label>
             <div class="trip-field row cost-bank"><span>은행</span><select id="costBank" onchange="costBankChanged()">${bankOptions(d.bank)}</select><input type="text" id="costBankEtc" maxlength="20" autocomplete="off" aria-label="은행명" value="${escapeHtml(TRIP_BANKS.includes(d.bank) ? '' : d.bank)}"${!d.bank || TRIP_BANKS.includes(d.bank) ? ' style="display:none;"' : ''}></div>
@@ -474,7 +498,8 @@ function costHtml(trip) {
         </div>`;
     }
     const s = costSummary(trip);
-    if (!s.items.length) return `
+    const exchange = tripExchangeEstimate(s, tripPreExchange(trip));
+    if (!s.items.length && !exchange) return `
         <div class="trip-day" id="tripCostCard">
             <div class="trip-day-head">💰 여행 경비</div>
             <div class="trip-memo empty">항공·숙소·렌트카·그린피 등의 금액을 입력하면 1인 분담금과 결제 현황이 자동으로 계산됩니다.</div>
@@ -492,10 +517,12 @@ function costHtml(trip) {
                 <span class="cost-right"><b>${moneyText({ [c.cur]: share })}</b><span class="cost-badge ${c.status}">${COST_STATUS[c.status]}</span></span>
             </div>`;
     }).join('');
-    const exchange = tripExchangeEstimate(s);
     const exchangeHtml = exchange || tripKind(trip) !== 'domestic' ? `
-            <div class="trip-sub">예상 환전 금액 <small class="trip-sub-note">미결제 외화 경비</small></div>
-            ${exchange ? `${travelRow('1인', exchange.perPerson, '')}${travelRow('전체', exchange.total, '')}`
+            <div class="trip-sub">환전 금액 <small class="trip-sub-note">미결제 외화 경비 기준</small></div>
+            ${exchange ? `${exchange.perPerson ? travelRow('예상 1인', exchange.perPerson, '') : ''}
+                ${travelRow('예상 전체', exchange.total, '')}
+                ${travelRow('사전 환전', exchange.exchanged, '')}
+                ${travelRow('추가 환전', exchange.remaining, '')}`
                 : '<div class="trip-hint">미결제 외화 경비가 없습니다.</div>'}` : '';
     const send = s.byStatus.paid;
     const payer = golfers.includes(trip.payer) ? trip.payer : '';
@@ -526,11 +553,13 @@ function editTripCosts() {
     if (!trip) return;
     const items = tripCosts(trip);
     const fees = costSummary(trip).items.filter(c => c.date).map(c => ({ ...c, initialStatus: c.status }));
+    const initialExchange = tripPreExchange(trip);
     costDraft = {
         people: tripPeople(trip), cur: tripCur(trip), fx: tripFx(trip), payer: golfers.includes(trip.payer) ? trip.payer : '',
         bank: typeof trip.bank === 'string' ? trip.bank : '', account: typeof trip.account === 'string' ? trip.account : '',
         items: items.length || fees.length ? items : [{ id: '', cat: 'air', title: '', amt: 0, cur: 'KRW', unit: 'person', status: 'paid' }],
-        fees
+        fees, initialExchange,
+        exchangeInputs: Object.fromEntries(Object.entries(initialExchange).map(([cur, amount]) => [cur, formatNumber(amount)]))
     };
     tripEditing = 'costs';
     renderTripPage();
@@ -557,6 +586,12 @@ function readCostForm() {
         const fee = costDraft.fees.find(c => c.date === select.dataset.date);
         if (fee && Object.hasOwn(COST_STATUS, select.value)) fee.status = select.value;
     }
+    for (const input of document.querySelectorAll('.cost-exchanged')) {
+        const cur = input.dataset.cur;
+        if (Object.hasOwn(FX_CURS, cur) && (input.value.trim() || Object.hasOwn(costDraft.exchangeInputs, cur))) {
+            costDraft.exchangeInputs[cur] = input.value.trim();
+        }
+    }
     return costDraft;
 }
 function addCostRow() {
@@ -573,6 +608,16 @@ function costCurChanged() { const d = readCostForm(); if (!d) return; if (!d.cur
 function saveTripCosts() {
     const d = readCostForm();
     if (!d) return;
+    const exchangeChanges = [];
+    for (const [cur, raw] of Object.entries(d.exchangeInputs)) {
+        const amount = raw ? Number(raw.replace(/,/g, '')) : 0;
+        if (raw && (!TRIP_AMOUNT_RE.test(raw) || !Number.isFinite(amount))) {
+            showToast('⚠️ 사전 환전 금액을 확인해 주세요.');
+            document.querySelector(`.cost-exchanged[data-cur="${cur}"]`)?.focus();
+            return;
+        }
+        if (amount !== (d.initialExchange[cur] || 0)) exchangeChanges.push([cur, amount]);
+    }
     const items = d.items.filter(c => c.title || c.amt).map((c, i) => ({
         id: c.id || `c${Date.now().toString(36)}${i}`, cat: COST_CATS[c.cat] ? c.cat : 'etc', title: c.title, amt: c.amt,
         cur: d.cur && c.cur === 'F' ? d.cur : 'KRW', unit: COST_UNITS[c.unit] ? c.unit : 'person', status: COST_STATUS[c.status] ? c.status : 'paid'
@@ -596,7 +641,7 @@ function saveTripCosts() {
     const after = JSON.stringify([items.map(c => [c.id, c.cat, c.title, c.amt, c.cur, c.unit, c.status]), d.people, d.cur, d.cur ? d.fx : 0, d.payer, d.bank, d.account]);
     // 비교는 내가 만든 배열끼리다(payload의 키 순서와 무관하다).
     // 없앤 입금 표시(`paid`)가 남아 있으면 값이 같아도 한 번 저장해 걷어낸다.
-    if (before !== after || feeChanges.length || trip.paid !== undefined) editTrip(t => {
+    if (before !== after || feeChanges.length || exchangeChanges.length || trip.paid !== undefined) editTrip(t => {
         const set = (k, v, keep) => { if (keep) t[k] = v; else delete t[k]; };
         set('costs', items, items.length);
         set('people', d.people, d.people !== golfers.length);
@@ -606,6 +651,14 @@ function saveTripCosts() {
         set('payer', d.payer, d.payer);
         set('bank', d.bank, d.bank);
         set('account', d.account, d.account);
+        if (exchangeChanges.length) {
+            const exchanged = tripPreExchange(t);
+            for (const [cur, amount] of exchangeChanges) {
+                if (amount) exchanged[cur] = amount;
+                else delete exchanged[cur];
+            }
+            set('preExchange', exchanged, Object.keys(exchanged).length);
+        }
         delete t.paid;
         for (const fee of feeChanges) {
             const day = t.days.find(day => day && day.date === fee.date);
@@ -913,6 +966,7 @@ function tripSharePayload(trip) {
     }));
     const cost = costSummary(trip);
     const costs = cost.items.filter(c => c.title || c.amt);
+    const exchange = tripExchangeEstimate(cost, tripPreExchange(trip));
     return {
         v: 2, title: trip.title || '여행', kind: tripKind(trip),
         days, memo: trip.memo || '', pack: tripPack(trip),
@@ -923,9 +977,9 @@ function tripSharePayload(trip) {
             carPick: t.carPick, carDrop: t.carDrop, carIns: t.carIns,
             flightRef: t.flightRef, carRef: t.carRef
         },
-        budget: costs.length ? {
+        budget: costs.length || exchange ? {
             people: cost.people, perPerson: moneyText(cost.total, cost),
-            exchange: tripExchangeEstimate(cost),
+            exchange,
             toSend: Object.keys(cost.byStatus.paid).length ? moneyText(cost.byStatus.paid, cost) : '',
             items: costs.map(c => ({
                 name: costLabel(c), amount: moneyText({ [c.cur]: costShare(c, cost.people) }), status: COST_STATUS[c.status]
