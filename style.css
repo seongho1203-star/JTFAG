@@ -1299,16 +1299,11 @@ input.course-input { background-color: var(--input-bg); border-color: var(--card
 .cost-edit-line input:focus, .cost-edit-line select:focus { outline: none; border-color: var(--primary-gold); }
 .cost-edit-line select { -webkit-appearance: none; appearance: none; padding: 6px 4px; background: #f3f5f9; border-color: #d9dee8; text-align: center; text-align-last: center; font-size: 13px; font-weight: 700; color: var(--primary-gold); }
 .cost-edit-line .cost-cat { flex: 0 0 64px; }
-.cost-edit-line .cost-title, .cost-edit-line .fund-title { flex: 1 1 auto; }
+.cost-edit-line .cost-title { flex: 1 1 auto; }
 .cost-edit-line .cost-amt { flex: 1 1 auto; text-align: right; }
-.cost-edit-line .fund-amt { flex: 0 0 96px; text-align: right; }
-.cost-edit-line .cost-cur, .cost-edit-line .fund-cur { flex: 0 0 36px; }
+.cost-edit-line .cost-cur { flex: 0 0 36px; }
 .cost-edit-line .cost-unit { flex: 0 0 44px; }
 .cost-edit-line .cost-status { flex: 0 0 74px; }
-.cost-fund-row { display: flex; justify-content: space-between; gap: 8px; margin-top: 3px; font-size: 0.8rem; color: var(--text-main); }
-.cost-fund-row span { min-width: 0; color: var(--text-sub); font-weight: 700; word-break: keep-all; overflow-wrap: anywhere; }
-.cost-fund-row b { flex: 0 0 auto; font-weight: 800; }
-.fund-edit { margin-top: 6px; }
 .cost-x { flex: 0 0 28px; height: 30px; border: none; background: none; color: #9aa0a8; font-size: 0.8rem; cursor: pointer; }
 .trip-btn.cost-add { width: 100%; margin-top: 6px; border-style: dashed; color: var(--primary-gold); }
 .trip-pack { margin: 2px 0 0; padding-left: 18px; font-size: 0.8rem; font-weight: 600; color: var(--text-main); line-height: 1.7; }

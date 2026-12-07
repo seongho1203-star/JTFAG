@@ -226,7 +226,7 @@ function saveTripTravel() {
 //   trip.costs  = [{id, cat, title, amt, cur:'KRW'|현지 통화 코드, unit:'person'|'total', status:'paid'|'local'|'plan'}]
 //   trip.people = 인원(분담 기준, 기본 4) · trip.curr = 현지 통화(JPY·USD… / 'KRW'=원화만) · trip.fx = 현지 통화 기준 단위당 원
 //   trip.payer = 총무 이름
-//   trip.bank = 송금 은행 · trip.account = 계좌번호 · trip.fund = [{title, amt, cur}] · trip.pack = [문자열]
+//   trip.bank = 송금 은행 · trip.account = 계좌번호 · trip.pack = [문자열]
 // **금액은 원과 현지 통화를 섞어 적는다** — 일본 현지 결제(그린피·식사)는 엔으로, 선결제는 원으로 정해진다.
 // 현지 통화는 여행마다 하나다(`tripCur()` — 정하지 않았으면 일본 여행은 엔, 나머지는 원화만). 국내 여행은 원화만이라
 // 통화·환율 칸이 아예 안 나온다(사용자 제보 — `국내여행인경우도있고 다른 나라일경우도있는데 엔으로만 표시`).
@@ -273,11 +273,6 @@ function tripCosts(trip) {
 }
 function rawTripCosts(trip) {
     return (Array.isArray(trip?.costs) ? trip.costs : []).filter(c => c && typeof c === 'object');
-}
-function tripFund(trip) {
-    return (Array.isArray(trip && trip.fund) ? trip.fund : []).filter(f => f && typeof f === 'object').map(f => ({
-        title: typeof f.title === 'string' ? f.title : '', amt: costNum(f.amt), cur: f.cur !== 'KRW' && tripCur(trip) ? 'F' : 'KRW'
-    }));
 }
 function tripPack(trip) { return (Array.isArray(trip && trip.pack) ? trip.pack : []).filter(s => typeof s === 'string' && s.trim()); }
 
@@ -344,6 +339,17 @@ function costSummary(trip) {
         addCostAmount(byStatus[c.status], c.cur, share);
     }
     return { items, people, fx, cur, total, byStatus };
+}
+
+function tripExchangeEstimate(summary) {
+    const totals = {};
+    const perPerson = {};
+    for (const item of summary.items) {
+        if (item.status === 'paid' || !Object.hasOwn(FX_CURS, item.cur)) continue;
+        addCostAmount(totals, item.cur, item.unit === 'total' ? item.amt : item.amt * summary.people);
+        addCostAmount(perPerson, item.cur, costShare(item, summary.people));
+    }
+    return Object.keys(totals).length ? { perPerson: moneyText(perPerson), total: moneyText(totals) } : null;
 }
 
 // 내역 앞에 구분을 붙이되, 내역이 이미 그 말로 시작하면 두 번 적지 않는다(`그린피 그린피 54홀`).
@@ -428,15 +434,6 @@ function costEditRow(c, i, cur) {
             </div>
         </div>`;
 }
-function fundEditRow(f, i, cur) {
-    return `
-        <div class="cost-edit-line fund-edit" data-i="${i}">
-            <input type="text" class="fund-title" maxlength="30" autocomplete="off" value="${escapeHtml(f.title)}" aria-label="공금 내역">
-            <input type="text" class="fund-amt" inputmode="numeric" autocomplete="off" value="${f.amt ? formatNumber(f.amt) : ''}" onblur="costAmtTidy(this)" aria-label="금액">
-            ${curSelect('fund-cur', cur, f.cur)}
-            <button type="button" class="cost-x" onclick="removeFundRow(${i})" aria-label="공금 항목 삭제">✕</button>
-        </div>`;
-}
 function costAmtTidy(el) { const n = costNum(el.value); el.value = n ? formatNumber(n) : ''; }
 
 function costHtml(trip) {
@@ -464,9 +461,7 @@ function costHtml(trip) {
                     <select class="cost-status" data-date="${c.date}" aria-label="${escapeHtml(c.title)} 그린피 결제 상태">${costOpt(COST_STATUS, c.status)}</select>
                 </div>`).join('')}</div>
             <div class="trip-hint">금액과 통화는 일자별 일정에서 수정합니다.</div>` : ''}
-            <div class="trip-sub">현지 공금 <small class="trip-sub-note">남은 잔액·찬조</small></div>
-            <div id="fundRows">${d.fund.map((f, i) => fundEditRow(f, i, d.cur)).join('')}</div>
-            <button type="button" class="trip-btn cost-add" onclick="addFundRow()">＋ 공금 항목 추가</button>
+            <div class="trip-hint">미결제 외화 경비는 저장 후 예상 환전 금액에 반영됩니다.</div>
             <div class="trip-sub">송금 안내</div>
             <label class="trip-field row"><span>총무</span><select id="costPayer"><option value="">미지정</option>${golfers.map(n => `<option value="${escapeHtml(n)}"${n === d.payer ? ' selected' : ''}>${escapeHtml(n)}</option>`).join('')}</select></label>
             <div class="trip-field row cost-bank"><span>은행</span><select id="costBank" onchange="costBankChanged()">${bankOptions(d.bank)}</select><input type="text" id="costBankEtc" maxlength="20" autocomplete="off" aria-label="은행명" value="${escapeHtml(TRIP_BANKS.includes(d.bank) ? '' : d.bank)}"${!d.bank || TRIP_BANKS.includes(d.bank) ? ' style="display:none;"' : ''}></div>
@@ -479,8 +474,7 @@ function costHtml(trip) {
         </div>`;
     }
     const s = costSummary(trip);
-    const fund = tripFund(trip).filter(f => f.title || f.amt);
-    if (!s.items.length && !fund.length) return `
+    if (!s.items.length) return `
         <div class="trip-day" id="tripCostCard">
             <div class="trip-day-head">💰 여행 경비</div>
             <div class="trip-memo empty">항공·숙소·렌트카·그린피 등의 금액을 입력하면 1인 분담금과 결제 현황이 자동으로 계산됩니다.</div>
@@ -498,13 +492,11 @@ function costHtml(trip) {
                 <span class="cost-right"><b>${moneyText({ [c.cur]: share })}</b><span class="cost-badge ${c.status}">${COST_STATUS[c.status]}</span></span>
             </div>`;
     }).join('');
-    const fundSum = {};
-    const fundCur = f => f.cur === 'F' ? s.cur : 'KRW';
-    fund.forEach(f => addCostAmount(fundSum, fundCur(f), f.amt));
-    const fundHtml = fund.length ? `
-            <div class="trip-sub">현지 공금</div>
-            ${fund.map(f => `<div class="cost-fund-row"><span>${escapeHtml(f.title) || '공금'}</span><b>${amtText(f.amt, fundCur(f))}</b></div>`).join('')}
-            ${fund.length > 1 ? `<div class="cost-fund-row"><span>합계</span><b>${moneyText(fundSum)}</b></div>` : ''}` : '';
+    const exchange = tripExchangeEstimate(s);
+    const exchangeHtml = exchange || tripKind(trip) !== 'domestic' ? `
+            <div class="trip-sub">예상 환전 금액 <small class="trip-sub-note">미결제 외화 경비</small></div>
+            ${exchange ? `${travelRow('1인', exchange.perPerson, '')}${travelRow('전체', exchange.total, '')}`
+                : '<div class="trip-hint">미결제 외화 경비가 없습니다.</div>'}` : '';
     const send = s.byStatus.paid;
     const payer = golfers.includes(trip.payer) ? trip.payer : '';
     const acct = tripAccountText(trip);
@@ -524,7 +516,7 @@ function costHtml(trip) {
             </div>
             ${statusRow ? `<div class="cost-stats">${statusRow}</div>` : ''}
             <div class="cost-list">${rows}</div>
-            ${fundHtml}
+            ${exchangeHtml}
             ${sendHtml}
             <div class="trip-actions light"><button type="button" class="trip-link" onclick="editTripCosts()">입력</button></div>
         </div>`;
@@ -534,12 +526,11 @@ function editTripCosts() {
     if (!trip) return;
     const items = tripCosts(trip);
     const fees = costSummary(trip).items.filter(c => c.date).map(c => ({ ...c, initialStatus: c.status }));
-    const fund = tripFund(trip);
     costDraft = {
         people: tripPeople(trip), cur: tripCur(trip), fx: tripFx(trip), payer: golfers.includes(trip.payer) ? trip.payer : '',
         bank: typeof trip.bank === 'string' ? trip.bank : '', account: typeof trip.account === 'string' ? trip.account : '',
         items: items.length || fees.length ? items : [{ id: '', cat: 'air', title: '', amt: 0, cur: 'KRW', unit: 'person', status: 'paid' }],
-        fees, fund
+        fees
     };
     tripEditing = 'costs';
     renderTripPage();
@@ -562,9 +553,6 @@ function readCostForm() {
         const curEl = el.querySelector('.cost-cur');
         return { id: prev.id || '', cat: q('.cost-cat'), title: q('.cost-title').trim(), amt: costNum(q('.cost-amt')), cur: curEl ? curEl.value : 'KRW', unit: q('.cost-unit'), status: q('.cost-status') };
     });
-    costDraft.fund = [...document.querySelectorAll('#fundRows .fund-edit')].map(el => ({
-        title: el.querySelector('.fund-title').value.trim(), amt: costNum(el.querySelector('.fund-amt').value), cur: el.querySelector('.fund-cur') ? el.querySelector('.fund-cur').value : 'KRW'
-    }));
     for (const select of document.querySelectorAll('#costFeeRows select')) {
         const fee = costDraft.fees.find(c => c.date === select.dataset.date);
         if (fee && Object.hasOwn(COST_STATUS, select.value)) fee.status = select.value;
@@ -580,16 +568,8 @@ function addCostRow() {
     if (rows.length) rows[rows.length - 1].focus();
 }
 function removeCostRow(i) { const d = readCostForm(); if (!d) return; d.items.splice(i, 1); renderTripPage(); }
-function addFundRow() {
-    const d = readCostForm(); if (!d) return;
-    d.fund.push({ title: '', amt: 0, cur: d.cur ? 'F' : 'KRW' });
-    renderTripPage();
-    const rows = document.querySelectorAll('#fundRows .fund-title');
-    if (rows.length) rows[rows.length - 1].focus();
-}
 // 현지 통화를 바꾸면 통화·환율 칸이 생기거나 사라지므로 다시 그린다(적던 값은 사본에 먼저 담는다).
 function costCurChanged() { const d = readCostForm(); if (!d) return; if (!d.cur) d.fx = 0; renderTripPage(); }
-function removeFundRow(i) { const d = readCostForm(); if (!d) return; d.fund.splice(i, 1); renderTripPage(); }
 function saveTripCosts() {
     const d = readCostForm();
     if (!d) return;
@@ -597,7 +577,6 @@ function saveTripCosts() {
         id: c.id || `c${Date.now().toString(36)}${i}`, cat: COST_CATS[c.cat] ? c.cat : 'etc', title: c.title, amt: c.amt,
         cur: d.cur && c.cur === 'F' ? d.cur : 'KRW', unit: COST_UNITS[c.unit] ? c.unit : 'person', status: COST_STATUS[c.status] ? c.status : 'paid'
     }));
-    const fund = d.fund.filter(f => f.title || f.amt).map(f => ({ title: f.title, amt: f.amt, cur: d.cur && f.cur === 'F' ? d.cur : 'KRW' }));
     const trip = findTrip(tripOpenId);
     const feeChanges = d.fees.filter(c => c.initialStatus !== c.status);
     if (trip && feeChanges.length) {
@@ -613,14 +592,13 @@ function saveTripCosts() {
     tripEditing = null;
     if (!trip) { renderTripPage(); return; }
     const oc = tripCur(trip), code = x => x === 'F' ? oc : x;
-    const before = JSON.stringify([tripCosts(trip).map(c => [c.id, c.cat, c.title, c.amt, code(c.cur), c.unit, c.status]), tripFund(trip).map(f => [f.title, f.amt, code(f.cur)]), tripPeople(trip), oc, tripFx(trip), trip.payer || '', trip.bank || '', trip.account || '']);
-    const after = JSON.stringify([items.map(c => [c.id, c.cat, c.title, c.amt, c.cur, c.unit, c.status]), fund.map(f => [f.title, f.amt, f.cur]), d.people, d.cur, d.cur ? d.fx : 0, d.payer, d.bank, d.account]);
+    const before = JSON.stringify([tripCosts(trip).map(c => [c.id, c.cat, c.title, c.amt, code(c.cur), c.unit, c.status]), tripPeople(trip), oc, tripFx(trip), trip.payer || '', trip.bank || '', trip.account || '']);
+    const after = JSON.stringify([items.map(c => [c.id, c.cat, c.title, c.amt, c.cur, c.unit, c.status]), d.people, d.cur, d.cur ? d.fx : 0, d.payer, d.bank, d.account]);
     // 비교는 내가 만든 배열끼리다(payload의 키 순서와 무관하다).
     // 없앤 입금 표시(`paid`)가 남아 있으면 값이 같아도 한 번 저장해 걷어낸다.
     if (before !== after || feeChanges.length || trip.paid !== undefined) editTrip(t => {
         const set = (k, v, keep) => { if (keep) t[k] = v; else delete t[k]; };
         set('costs', items, items.length);
-        set('fund', fund, fund.length);
         set('people', d.people, d.people !== golfers.length);
         // 기본 통화(일본=엔, 그 밖=원화만)와 같으면 안 적는다. '원화만'을 고르면 'KRW'로 적어 기본값을 누른다.
         set('curr', d.cur || 'KRW', d.cur !== curDefault(t));
@@ -947,6 +925,7 @@ function tripSharePayload(trip) {
         },
         budget: costs.length ? {
             people: cost.people, perPerson: moneyText(cost.total, cost),
+            exchange: tripExchangeEstimate(cost),
             toSend: Object.keys(cost.byStatus.paid).length ? moneyText(cost.byStatus.paid, cost) : '',
             items: costs.map(c => ({
                 name: costLabel(c), amount: moneyText({ [c.cur]: costShare(c, cost.people) }), status: COST_STATUS[c.status]

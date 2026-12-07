@@ -145,6 +145,12 @@ window.formatNumber = function(n){return Number(n).toLocaleString('ko-KR');};
       }
       content.appendChild(budget);
     }
+    if(d.budget&&d.budget.exchange){
+      var exchange=card("💱 예상 환전 금액");
+      row(exchange,"1인",d.budget.exchange.perPerson);
+      row(exchange,"전체",d.budget.exchange.total);
+      content.appendChild(exchange);
+    }
     if((d.budget&&d.budget.toSend)||d.payer||d.account){
       var pay=card("💳 송금 안내");
       if(d.budget&&d.budget.toSend)row(pay,"1인 입금액",d.budget.toSend,"(결제 완료 항목)");
