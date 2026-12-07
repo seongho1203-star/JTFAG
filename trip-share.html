@@ -162,9 +162,13 @@ window.formatNumber = function(n){return Number(n).toLocaleString('ko-KR');};
       section.appendChild(node("div","date",dateLabel(day.date)+(day.area?" · "+day.area:"")));
       section.appendChild(node("div","place",day.golf===false?"라운드 없음":day.course||"골프장 미정"));
       var info=node("div","day-info");
-      if(day.golf!==false&&day.tee)info.appendChild(node("div","", "🕒 티오프 "+day.tee));
-      if(day.golf!==false&&day.greenFee)info.appendChild(node("div","", "그린피 "+day.greenFee+" · 1인"));
-      if(day.golf!==false&&(day.fairway==="yes"||day.fairway==="no"))info.appendChild(node("div","", "페어웨이 "+(day.fairway==="yes"?"이용":"미이용")));
+      if(day.golf!==false){
+        if(day.tee)info.appendChild(node("div","", "🕒 티오프 "+day.tee));
+        if(day.greenFee)info.appendChild(node("div","", "그린피 "+day.greenFee+" · 1인"));
+        if(day.fairway==="yes"||day.fairway==="no")info.appendChild(node("div","", "페어웨이 "+(day.fairway==="yes"?"이용":"미이용")));
+        if(day.lunch==="yes"||day.lunch==="no")info.appendChild(node("div","", "점심 "+(day.lunch==="yes"?"포함":"불포함")));
+        if(day.groups)info.appendChild(node("div","note","조편성\n"+day.groups));
+      }
       if(day.stay)info.appendChild(node("div","", "🏨 숙소 "+day.stay));
       if(day.bf)info.appendChild(node("div","",day.bf==="yes"?"🍳 조식 포함":day.bf==="no"?"🍳 조식 불포함":""));
       if(day.memo)info.appendChild(node("div","note",day.memo));

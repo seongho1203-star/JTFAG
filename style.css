@@ -859,6 +859,7 @@ body:has(#imageViewModal.active) #customToast { bottom: calc(120px + env(safe-ar
 .trip-row { display: flex; gap: 8px; font-size: 0.8rem; color: #334155; margin-top: 3px; }
 .trip-row .k { flex: 0 0 64px; color: #64748b; font-weight: 700; }
 .trip-row .v { min-width: 0; word-break: keep-all; overflow-wrap: anywhere; font-weight: 700; }
+.trip-row .trip-groups { white-space: pre-wrap; }
 .trip-row .v.empty { color: #94a3b8; font-weight: 500; }
 .trip-wx { display: block; margin-top: 6px; padding: 5px 8px; background: #f1f5f9; border-radius: 7px; font-size: 0.76rem; }
 .trip-memo { margin-top: 6px; font-size: 0.8rem; color: #334155; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.45; }
