@@ -11,7 +11,7 @@
 <style>
 :root{color-scheme:light;--ink:#17243a;--muted:#66758b;--line:#e4eaf2;--blue:#2458a6;--pale:#edf4ff;--bg:#f4f7fb}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;font-size:16px;line-height:1.55}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;font-size:16px;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere}
 main{max-width:780px;margin:0 auto;padding:24px 16px 48px}
 .brand{display:flex;align-items:center;gap:9px;color:var(--blue);font-size:14px;font-weight:800;letter-spacing:.02em;margin:0 0 14px}
 .mark{display:grid;place-items:center;width:32px;height:32px;border-radius:11px;background:#dceaff}
@@ -24,14 +24,15 @@ h1{font-size:clamp(26px,6vw,36px);line-height:1.2;letter-spacing:-.04em;margin:0
 .pill{padding:7px 11px;border-radius:999px;background:var(--pale);font-size:14px;font-weight:750;color:#31517f}
 .card{padding:19px;margin:12px 0}
 h2{font-size:19px;letter-spacing:-.02em;margin:0 0 13px}
-.rows{display:grid;gap:10px}
-.row{display:grid;grid-template-columns:100px 1fr;gap:10px;align-items:start}
+.row{display:grid;grid-template-columns:min(7.5em,46%) minmax(0,1fr);gap:10px;align-items:start}
 .label{font-weight:700;color:var(--muted)}
 .value{font-weight:650;overflow-wrap:anywhere;white-space:pre-wrap}
+.value-note{display:inline-block;font-size:.82em;color:var(--muted);white-space:nowrap}
 .cost-list{display:grid;gap:8px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
-.cost-item{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
-.cost-item .value{text-align:right}
+.cost-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:start}
 .cost-name{color:#41516a;overflow-wrap:anywhere}
+.cost-status{font-size:.82em;color:var(--muted);white-space:nowrap}
+.cost-amount{font-weight:650;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .account-copy{border:0;background:var(--pale);color:var(--blue);border-radius:9px;padding:7px 12px;font:inherit;font-weight:750;margin-top:12px}
 .day{position:relative;padding-left:17px;border-left:2px solid #dbe7f7;margin:4px 0 0 7px}
 .day:before{content:"";position:absolute;left:-7px;top:7px;width:12px;height:12px;border-radius:50%;background:#3874c5;border:2px solid white;box-shadow:0 0 0 2px #dbe7f7}
@@ -45,7 +46,7 @@ h2{font-size:19px;letter-spacing:-.02em;margin:0 0 13px}
 .footer{color:var(--muted);font-size:14px;text-align:center;padding:15px 8px}
 .error{padding:24px;text-align:center;color:#7b3340}
 .loading{padding:24px;text-align:center;color:var(--muted)}
-@media(max-width:480px){main{padding:18px 12px 36px}.hero,.card{border-radius:18px;padding:17px}.row{grid-template-columns:82px 1fr}}
+@media(max-width:480px){main{padding:18px 12px 36px}.hero,.card{border-radius:18px;padding:17px}}
 @media print{body{background:#fff}.hero,.card{box-shadow:none;break-inside:avoid}main{padding:0}}
 </style>
 </head>
@@ -68,7 +69,13 @@ window.formatNumber = function(n){return Number(n).toLocaleString('ko-KR');};
   var kindNames={domestic:"국내 여행",japan:"일본 여행",abroad:"해외 여행"};
   function node(tag,cls,value){var x=document.createElement(tag);if(cls)x.className=cls;if(value!==undefined)x.textContent=value;return x;}
   function card(title){var s=node("section","card");s.appendChild(node("h2","",title));return s;}
-  function row(box,label,value){if(!value)return;var r=node("div","row");r.appendChild(node("div","label",label));r.appendChild(node("div","value",value));box.appendChild(r);}
+  function row(box,label,value,note){
+    if(!value)return;
+    var r=node("div","row"),text=node("div","value",value);
+    if(note)text.append(" ",node("span","value-note",note));
+    r.append(node("div","label",label),text);
+    box.appendChild(r);
+  }
   function dateLabel(s){if(!/^\d{4}-\d{2}-\d{2}$/.test(s||""))return s||"";var d=new Date(s+"T00:00:00Z");var w="일월화수목금토"[d.getUTCDay()];return (s.slice(0,4)+"."+Number(s.slice(5,7))+"."+Number(s.slice(8,10))+" ("+w+")");}
   function unpack(){
     var raw=location.hash.slice(1);if(!raw)return null;
@@ -125,9 +132,10 @@ window.formatNumber = function(n){return Number(n).toLocaleString('ko-KR');};
       if(Array.isArray(d.budget.items)&&d.budget.items.length){
         var list=node("div","cost-list");
         d.budget.items.forEach(function(item){
-          var r=node("div","cost-item");
-          r.appendChild(node("span","cost-name",item.name+" · "+item.status));
-          r.appendChild(node("span","value",item.amount));
+          var r=node("div","cost-item"),info=node("div","");
+          info.appendChild(node("div","cost-name",item.name));
+          if(item.status)info.appendChild(node("div","cost-status",item.status));
+          r.append(info,node("div","cost-amount",item.amount));
           list.appendChild(r);
         });
         budget.appendChild(list);
@@ -136,7 +144,7 @@ window.formatNumber = function(n){return Number(n).toLocaleString('ko-KR');};
     }
     if((d.budget&&d.budget.toSend)||d.payer||d.account){
       var pay=card("💳 송금 안내");
-      if(d.budget&&d.budget.toSend)row(pay,"1인 입금액",d.budget.toSend+" (결제 완료 항목)");
+      if(d.budget&&d.budget.toSend)row(pay,"1인 입금액",d.budget.toSend,"(결제 완료 항목)");
       row(pay,"총무",d.payer);
       row(pay,"입금 계좌",d.account);
       if(d.account){
