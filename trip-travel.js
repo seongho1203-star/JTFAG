@@ -18,7 +18,8 @@ const DAY_BF = { '': '미정', yes: '포함', no: '불포함' };
 // 라운드가 없는 날(day.golf = 'no') — 마지막 날 오전 비행기로 귀국하는 날처럼 골프장 자리가 비어도 `미정`이 아니다
 // (사용자 제보 — 2박 3일인데 3일차 라운드가 필요 없는데 그대로 있다). 골프장·티오프는 걷고 라운드 수에서 빠진다.
 const DAY_GOLF = { '': '있음', no: '없음' };
-const noRound = d => !!(d && d.golf === 'no');   // 일자별 숙소의 조식 (day.bf)
+const noRound = d => !!(d && d.golf === 'no');
+const DAY_FAIRWAY = { '': '미정', yes: '이용', no: '미이용' };
 function tripTravel(trip) {
     const t = trip && trip.travel && typeof trip.travel === 'object' ? trip.travel : {};
     const out = {};
@@ -229,6 +230,16 @@ const FX_CURS = { JPY: { name: '엔', base: 100 }, USD: { name: '달러', base: 
     TWD: { name: '대만달러', base: 1 }, THB: { name: '바트', base: 1 }, VND: { name: '동', base: 100 }, PHP: { name: '페소', base: 1 } };
 const curDefault = trip => tripKind(trip) === 'japan' ? 'JPY' : '';
 function tripCur(trip) { const c = trip && trip.curr; return c === 'KRW' ? '' : FX_CURS[c] ? c : curDefault(trip); }
+function dayGreenFeeCur(trip, day) {
+    const cur = day && day.greenFeeCur;
+    return cur === 'KRW' || FX_CURS[cur] ? cur : (tripCur(trip) || 'KRW');
+}
+function dayGreenFeeText(trip, day) {
+    const fee = Number(day && day.greenFee);
+    if (noRound(day) || !isFinite(fee) || fee <= 0) return '';
+    const cur = dayGreenFeeCur(trip, day);
+    return `${fee.toLocaleString('ko-KR', { maximumFractionDigits: 2 })}${cur === 'KRW' ? '원' : FX_CURS[cur].name}`;
+}
 const PACK_JAPAN = ['여권(유효기간 6개월 이상)', '국제운전면허증', '110V 변환 어댑터', '개인 상비약', '골프용품', '엔화·해외 결제 카드'];
 const PACK_DOMESTIC = ['골프용품', '개인 상비약', '신분증'];
 
@@ -574,6 +585,8 @@ function saveTripPack() {
 function tripDayEditHtml(trip, d, i) {
     const dateId = d.date;
     const kind = tripKind(trip);
+    const fee = Number(d.greenFee);
+    const feeOptions = costOpt({ KRW: '원', ...Object.fromEntries(Object.entries(FX_CURS).map(([k, v]) => [k, v.name])) }, dayGreenFeeCur(trip, d));
     return `
         <div class="trip-day editing">
             <div class="trip-day-head"><span class="trip-day-no">${i + 1}일차</span> ${isoLabel(d.date)}</div>
@@ -582,6 +595,8 @@ function tripDayEditHtml(trip, d, i) {
             <label class="trip-field row"><span>골프장</span><input type="text" id="tripEdCourse" maxlength="60" autocomplete="off" value="${escapeHtml(d.course)}"${kind === 'domestic' ? ' onfocus="this.select(); tripCourseSuggest(true)" oninput="tripCourseSuggest()" onblur="tripCourseHide()"' : ''}></label>
             ${kind === 'domestic' ? '<div id="tripCourseResults" class="course-results" style="display:none;"></div>' : ''}
             <label class="trip-field row"><span>티오프</span><input type="text" id="tripEdTee" maxlength="20" value="${escapeHtml(d.tee)}"></label>
+            <div class="trip-field row trip-green-fee"><span>그린피</span><input type="text" id="tripEdGreenFee" inputmode="decimal" autocomplete="off" aria-label="1인 그린피 금액" placeholder="1인 금액" value="${isFinite(fee) && fee > 0 ? fee.toLocaleString('ko-KR', { maximumFractionDigits: 2 }) : ''}" onblur="tripGreenFeeTidy(this)"><select id="tripEdGreenFeeCur" aria-label="그린피 통화">${feeOptions}</select></div>
+            <div class="trip-field row"><span>페어웨이</span>${segHtml('tripEdFairway', DAY_FAIRWAY, DAY_FAIRWAY[d.fairway] ? d.fairway : '')}</div>
             </div>
             <label class="trip-field row"><span>지역</span><input type="text" id="tripEdArea" maxlength="20" value="${escapeHtml(d.area)}"></label>
             <label class="trip-field row"><span>숙소</span><input type="text" id="tripEdStay" maxlength="60" value="${escapeHtml(d.stay)}"></label>
@@ -606,6 +621,8 @@ function tripDayDetailHtml(trip, d, past) {
         <div class="tl-detail">
             ${off ? (back ? `<div class="trip-row"><span class="k">복귀편</span><span class="v">${escapeHtml(back)}</span></div>` : '')
                 : `<div class="trip-row"><span class="k">티오프</span><span class="v${d.tee ? '' : ' empty'}">${d.tee ? escapeHtml(d.tee) : '미정'}</span></div>`}
+            ${!off && dayGreenFeeText(trip, d) ? `<div class="trip-row"><span class="k">그린피</span><span class="v">${dayGreenFeeText(trip, d)} <span class="trip-bf">· 1인</span></span></div>` : ''}
+            ${!off && (d.fairway === 'yes' || d.fairway === 'no') ? `<div class="trip-row"><span class="k">페어웨이</span><span class="v">${DAY_FAIRWAY[d.fairway]}</span></div>` : ''}
             ${!d.stay && homeDay(trip, d) ? '' : `<div class="trip-row"><span class="k">숙소</span><span class="v${d.stay ? '' : ' empty'}">${d.stay ? escapeHtml(d.stay) : '미정'}${d.stay && bfText(d.bf) ? ` <span class="trip-bf">· ${bfText(d.bf)}</span>` : ''}</span></div>`}
             ${d.course && !past ? `<div class="trip-row trip-wx"><span class="k">날씨</span><span class="v" id="tripWx-${dateId}">${tripWeatherHtml(d)}</span></div>` : ''}
             ${d.memo ? `<div class="trip-memo">${escapeHtml(d.memo)}</div>` : ''}
@@ -745,6 +762,7 @@ function tripSharePayload(trip) {
     const days = tripDays(trip).map(d => ({
         date: d.date, area: d.area || '', course: d.course || '',
         golf: noRound(d) ? false : true, tee: d.tee || '', stay: d.stay || '',
+        greenFee: dayGreenFeeText(trip, d), fairway: noRound(d) ? '' : (DAY_FAIRWAY[d.fairway] ? d.fairway : ''),
         bf: d.bf || '', memo: d.memo || ''
     }));
     const costs = tripCosts(trip).filter(c => c.title || c.amt);
@@ -847,11 +865,28 @@ function tripGolfChanged() {
     const box = document.getElementById('tripEdGolfBox');
     if (box) box.style.display = segVal('tripEdGolf', DAY_GOLF) === 'no' ? 'none' : '';
 }
+function tripGreenFeeTidy(el) {
+    if (/^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$/.test(el.value.trim())) {
+        el.value = Number(el.value.replace(/,/g, '')).toLocaleString('ko-KR', { maximumFractionDigits: 2 });
+    }
+}
 function saveTripDay(date) {
     const val = id => (document.getElementById(id) || {}).value || '';
     const golf = segVal('tripEdGolf', DAY_GOLF);
-    // 라운드 없음이면 골프장·티오프는 걷는다(남기면 숨은 채로 라운드 수·알림에 섞인다).
-    const next = { golf, course: golf ? '' : val('tripEdCourse').trim(), area: val('tripEdArea').trim(), tee: golf ? '' : val('tripEdTee').trim(), stay: val('tripEdStay').trim(), bf: segVal('tripEdBf', DAY_BF), memo: val('tripEdMemo').trim() };
+    const feeRaw = golf ? '' : val('tripEdGreenFee').trim();
+    if (feeRaw && !/^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$/.test(feeRaw)) {
+        showToast('⚠️ 그린피는 숫자로 입력해 주세요.'); return;
+    }
+    const fee = feeRaw ? Number(feeRaw.replace(/,/g, '')) : 0;
+    if (feeRaw && (!isFinite(fee) || fee <= 0 || fee >= 1e10)) {
+        showToast('⚠️ 그린피 금액을 확인해 주세요.'); return;
+    }
+    const selectedCur = val('tripEdGreenFeeCur');
+    const feeCur = feeRaw && (selectedCur === 'KRW' || FX_CURS[selectedCur]) ? selectedCur : '';
+    // 라운드 없음이면 골프장·티오프·그린피·페어웨이는 걷는다.
+    const next = { golf, course: golf ? '' : val('tripEdCourse').trim(), area: val('tripEdArea').trim(), tee: golf ? '' : val('tripEdTee').trim(),
+        greenFee: feeRaw ? fee : '', greenFeeCur: feeCur, fairway: golf ? '' : segVal('tripEdFairway', DAY_FAIRWAY),
+        stay: val('tripEdStay').trim(), bf: segVal('tripEdBf', DAY_BF), memo: val('tripEdMemo').trim() };
     const trip = findTrip(tripOpenId);
     const day = trip && tripDays(trip).find(d => d.date === date);
     tripEditing = null;
@@ -865,6 +900,8 @@ function saveTripDay(date) {
         Object.assign(target, next);
         if (!target.bf) delete target.bf;   // 미정이면 키째 지운다(예전 일정과 같은 모양)
         if (!target.golf) delete target.golf;
+        if (!target.greenFee) { delete target.greenFee; delete target.greenFeeCur; }
+        if (!target.fairway) delete target.fairway;
     }, `✅ ${isoLabel(date)} 일정을 저장했습니다.`);
     renderTripPage();
 }

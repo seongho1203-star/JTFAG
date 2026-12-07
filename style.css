@@ -1215,6 +1215,8 @@ input.course-input { background-color: var(--input-bg); border-color: var(--card
 .trip-field.row { display: flex; align-items: center; gap: 8px; }
 .trip-field.row > span { flex: 0 0 56px; color: var(--text-sub); font-size: 0.74rem; font-weight: 700; }
 .trip-field.row > input, .trip-field.row > textarea { flex: 1 1 auto; min-width: 0; margin-top: 0; }
+.trip-field.row.trip-green-fee > input { width: 0; }
+.trip-field.row.trip-green-fee > select { flex: 0 0 72px; width: 72px; margin-top: 0; }
 .trip-field.row:has(textarea) { align-items: flex-start; }
 .trip-field.row:has(textarea) > span { padding-top: 8px; }
 .trip-sub-note { color: var(--text-sub); font-size: 0.68rem; font-weight: 600; }

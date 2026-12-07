@@ -4,7 +4,7 @@
 //
 // 값은 payload.trips에 둔다 — 여행 하나가
 //   {id, title, kind:'domestic'|'japan'|'abroad', base:{name,lat,lon}?, memo,
-//    days:[{date, course, area, tee, stay, memo, lat?, lon?, gora?:{id,url}}],
+//    days:[{date, course, area, tee, stay, memo, greenFee?, greenFeeCur?, fairway?, lat?, lon?, gora?:{id,url}}],
 //    travel?:{flightOut, flightBack, bagIn, bagKg, flightRef, car:'yes'|'no', carCo, carModel, carPick, carDrop, carIns, carRef},
 //    costs?, fund?, people?, fx?, payer?, account?, paid?, pack? — 여행 경비·준비물(아래 '여행 경비' 꼭지)}
 //   travel은 여행 전체에 한 벌(항공·렌트카·숙소 예약) — 적은 칸만 남고, 다 비우면 키째 지운다.
@@ -418,7 +418,7 @@ function editTrip(mutate, msg) {
     return true;
 }
 
-const dayFilled = d => !!(d && (d.course || d.tee || d.stay || d.memo || d.area || d.golf));
+const dayFilled = d => !!(d && (d.course || d.tee || d.stay || d.memo || d.area || d.golf || d.greenFee || d.fairway));
 // 날짜를 바꾸면 날마다 적어 둔 것은 **순서대로** 새 날짜에 붙는다(1일차 → 새 1일차). 여행을 미루는 일이 대부분이라
 // 그게 맞고, 끝을 늘리거나 줄이는 것도 같은 규칙으로 된다. 줄어서 빠지는 날에 적어 둔 게 있으면 한 번 더 묻는다.
 async function saveTripSettings() {
