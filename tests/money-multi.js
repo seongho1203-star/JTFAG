@@ -71,7 +71,15 @@ async function dbCall(op, table, rows, opts) {
     }
   } else {
     if (op === 'selectOne') out = { data: { id: 1, payload: jsonb(JSON.parse(JSON.stringify(db.league))) }, error: null };
-    else if (op === 'upsert') {
+    else if (op === 'update') {
+      const rev = db.league._rev || {};
+      const matches = ['by', 'n'].every(key => (rev[key] == null ? null : String(rev[key])) === opts['payload->_rev->>' + key]);
+      if (matches) {
+        db.league = JSON.parse(JSON.stringify(rows.payload)); db.leagueWrites++;
+        broadcast('jtfag_league', { new: { payload: jsonb(JSON.parse(JSON.stringify(db.league))) } });
+      }
+      out = { data: matches ? [{ id: 1 }] : [], error: null };
+    } else if (op === 'upsert') {
       db.league = JSON.parse(JSON.stringify(rows.payload)); db.leagueWrites++;
       broadcast('jtfag_league', { new: { payload: jsonb(JSON.parse(JSON.stringify(db.league))) } });
       out = { error: null };
@@ -92,6 +100,17 @@ window.supabase = { createClient: () => ({
     upsert: (rows, opts) => {
       if (table !== 'jtfag_money') window.__saved.push(JSON.parse(JSON.stringify(rows)));
       return window.__dbCall('upsert', table, rows, opts || {});
+    },
+    update: rows => {
+      const filters = {};
+      return {
+        eq(k, v) { filters[k] = v; return this; },
+        is(k, v) { filters[k] = v; return this; },
+        select() {
+          window.__saved.push(JSON.parse(JSON.stringify(rows)));
+          return window.__dbCall('update', table, rows, filters);
+        }
+      };
     }
   }),
   channel: () => { const ch = { on(ev, cfg, fn) { window.__rt.push({ table: cfg.table, fn }); return ch; }, subscribe() { return ch; } }; return ch; },

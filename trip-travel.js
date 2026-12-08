@@ -170,8 +170,8 @@ function tripBagChanged() {
     document.querySelectorAll('.trip-bag input[type="text"], .trip-bag em').forEach(el => { el.style.visibility = on ? '' : 'hidden'; });
     if (on) { const kg = document.getElementById('tripTvBagKg'); if (kg && !kg.value) kg.focus(); }
 }
-function editTripTravel() { tripEditing = 'travel'; renderTripPage(); }
-function saveTripTravel() {
+function editTripTravel() { beginTripEdit('travel'); renderTripPage(); }
+async function saveTripTravel() {
     const val = id => ((document.getElementById(id) || {}).value || '').trim();
     const carEl = document.querySelector('input[name="tripTvCar"]:checked');
     const car = carEl && TRAVEL_CAR[carEl.value] !== undefined ? carEl.value : '';
@@ -187,11 +187,10 @@ function saveTripTravel() {
         carIns: car === 'yes' ? segVal('tripTvCarIns', TRAVEL_INS) : '', carRef: car === 'yes' ? val('tripTvCarRef') : ''
     };
     const stay = val('tripTvStay'), stayBf = segVal('tripTvStayBf', MEAL_INCLUDED);
-    const trip = findTrip(tripOpenId);
-    const bookings = trip ? readBookingCosts(trip) : [];
+    const trip = tripBeingEdited();
+    if (!trip) return;
+    const bookings = readBookingCosts(trip);
     if (!bookings) return;
-    tripEditing = null;
-    if (!trip) { renderTripPage(); return; }
     const cur = tripTravel(trip);
     const old = trip.travel || {};
     // 예전 칸(한 칸이던 인수·반납 · 자유 글 수하물)이 남아 있으면 값이 같아도 한 번 저장해 새 칸으로 옮긴다
@@ -202,7 +201,7 @@ function saveTripTravel() {
     const cs = commonStay(trip);
     const nightDates = stayNights(trip).map(d => d.date);
     const stayChanged = stay ? (stay !== cs.name || stayBf !== cs.bf) : !!cs.name;
-    if (travelChanged || stayChanged || bookings.length) editTrip(t => {
+    if ((travelChanged || stayChanged || bookings.length) && !await editTrip(t => {
         if (travelChanged) {
             const clean = {};
             TRAVEL_KEYS.forEach(k => { if (next[k]) clean[k] = next[k]; });
@@ -214,8 +213,8 @@ function saveTripTravel() {
             if (stay && stayBf) d.bf = stayBf; else delete d.bf;
         });
         if (bookings.length) saveBookingCosts(t, bookings);
-    }, '✅ 여행 기본 정보를 저장했습니다.');
-    renderTripPage();
+    }, '✅ 여행 기본 정보를 저장했습니다.')) return;
+    if (tripBeingEdited() === trip) cancelTripEdit();
 }
 
 // ─── 여행 경비 · 준비물 ───
@@ -672,7 +671,7 @@ function editTripCosts() {
         fees, initialExchange,
         exchangeInputs: Object.fromEntries(Object.entries(initialExchange).map(([cur, amount]) => [cur, formatNumber(amount)]))
     };
-    tripEditing = 'costs';
+    beginTripEdit('costs');
     renderTripPage();
     const card = document.getElementById('tripCostCard');
     if (card) card.scrollIntoView({ block: 'start' });
@@ -783,8 +782,7 @@ async function saveTripCosts() {
         const after = JSON.stringify([items.map(c => comparable(c, d.cur)), d.people, d.cur, d.cur ? d.fx : 0, d.payer, d.bank, d.account]);
         // 없앤 입금 표시(`paid`)가 남아 있으면 값이 같아도 한 번 저장해 걷어낸다.
         if (before !== after || feeChanges.length || exchangeChanges.length || trip.paid !== undefined) {
-            const previousTrip = structuredClone(trip);
-            const saved = editTrip(t => {
+            if (!await editTrip(t => {
                 const set = (k, v, keep) => { if (keep) t[k] = v; else delete t[k]; };
                 set('costs', items, items.length);
                 set('people', d.people, d.people !== golfers.length);
@@ -812,32 +810,17 @@ async function saveTripCosts() {
                     if (receipts.length) day.greenFeeReceipts = receipts;
                     else delete day.greenFeeReceipts;
                 }
-            }, '', true);
-            const snapshot = JSON.stringify(trip);
-            const undo = historyStack.at(-1);
-            if (!(await saved)) {
-                // 연결 실패 중 실시간으로 들어온 다른 수정은 되돌리지 않는다.
-                const index = appData.trips?.indexOf(trip) ?? -1;
-                if (index >= 0 && JSON.stringify(trip) === snapshot) {
-                    appData.trips[index] = previousTrip;
-                    if (historyStack.at(-1) === undo) historyStack.pop();
-                    if (typeof updateNewInfoIndicators === 'function') updateNewInfoIndicators();
-                }
-                showToast('⚠️ 여행 경비를 저장하지 못했습니다. 저장을 다시 눌러 주세요.');
-                return;
-            }
-            showToast('✅ 여행 경비를 저장했습니다.');
+            }, '✅ 여행 경비를 저장했습니다.')) return;
         }
         if (costDraft === d && tripEditing === 'costs' && tripOpenId === d.tripId) {
-            costDraft = null;
-            tripEditing = null;
+            cancelTripEdit();
         }
     } catch (error) {
         console.error('여행 영수증 업로드 실패:', error);
         showToast('⚠️ 영수증을 첨부하지 못했습니다. 파일과 연결 상태를 확인해 주세요.');
     } finally {
         d.saving = false;
-        renderTripPage();
+        if (costDraft === d && tripEditing === 'costs' && tripOpenId === d.tripId) renderTripPage();
     }
 }
 async function copyText(text) {
@@ -894,7 +877,7 @@ function packHtml(trip) {
             <div class="trip-actions light"><button type="button" class="trip-link" onclick="editTripPack()">입력</button></div>
         </div>`;
 }
-function editTripPack() { tripEditing = 'pack'; renderTripPage(); }
+function editTripPack() { beginTripEdit('pack'); renderTripPage(); }
 function fillTripPack() {
     const ta = document.getElementById('tripEdPack');
     const trip = findTrip(tripOpenId);
@@ -903,12 +886,12 @@ function fillTripPack() {
     const add = (tripKind(trip) === 'domestic' ? PACK_DOMESTIC : PACK_JAPAN).filter(s => !have.includes(s));
     ta.value = have.concat(add).join('\n');
 }
-function saveTripPack() {
+async function saveTripPack() {
     const list = ((document.getElementById('tripEdPack') || {}).value || '').split('\n').map(s => s.trim()).filter(Boolean).slice(0, 40);
-    const trip = findTrip(tripOpenId);
-    tripEditing = null;
-    if (trip && tripPack(trip).join('\n') !== list.join('\n')) editTrip(t => { if (list.length) t.pack = list; else delete t.pack; }, '✅ 준비물을 저장했습니다.');
-    renderTripPage();
+    const trip = tripBeingEdited();
+    if (trip && tripPack(trip).join('\n') !== list.join('\n')
+        && !await editTrip(t => { if (list.length) t.pack = list; else delete t.pack; }, '✅ 준비물을 저장했습니다.')) return;
+    if (tripBeingEdited() === trip) cancelTripEdit();
 }
 
 
@@ -932,7 +915,7 @@ function previewTripGoraPlan(trip, day, selection, plan) {
     };
     tripPlanDraft = { tripId: trip.id, date: day.date, selection, fields, keepFee };
     tripDayOpen = day.date;
-    tripEditing = day.date;
+    beginTripEdit(day.date);
     renderTripPage();
     document.getElementById('tripDayEditor')?.scrollIntoView({ block: 'start' });
 }
@@ -1218,14 +1201,14 @@ function renderTripPage() {
     if (tripKind(trip) === 'japan' && document.getElementById('appContainer')?.dataset.page === 'trip') loadTripGoraRatings(days);
 }
 
-function editTripDay(date) { tripPlanDraft = null; tripEditing = date; renderTripPage(); }
-function editTripMemo() { tripEditing = 'memo'; renderTripPage(); }
+function editTripDay(date) { tripPlanDraft = null; beginTripEdit(date); renderTripPage(); }
+function editTripMemo() { beginTripEdit('memo'); renderTripPage(); }
 function editTripSettings() {
     const trip = findTrip(tripOpenId);
     if (!trip) return;
     closeTripSheet();
     if (tripEditing && tripEditing !== 'settings') { tripEditing = null; costDraft = null; renderTripPage(); }   // 적던 다른 칸은 접는다
-    tripEditing = 'settings';
+    beginTripEdit('settings');
     const o = document.createElement('div');
     o.className = 'bdg-sheet-overlay trip-sheet-overlay';
     o.innerHTML = `<div class="bdg-sheet trip-sheet" role="dialog" aria-label="여행 수정"><div class="bdg-grip"></div>${settingsHtml(trip)}</div>`;
@@ -1233,7 +1216,7 @@ function editTripSettings() {
     document.body.appendChild(o);
     requestAnimationFrame(() => requestAnimationFrame(() => o.classList.add('show')));
 }
-function cancelTripEdit() { closeTripSheet(); tripEditing = null; costDraft = null; tripPlanDraft = null; renderTripPage(); }
+function cancelTripEdit() { closeTripSheet(); tripEditing = null; tripEditOriginal = null; costDraft = null; tripPlanDraft = null; renderTripPage(); }
 
 function tripGolfChanged() {
     const box = document.getElementById('tripEdGolfBox');
@@ -1248,7 +1231,7 @@ function tripGreenFeeTidy(el) {
         el.value = Number(el.value.replace(/,/g, '')).toLocaleString('ko-KR', { maximumFractionDigits: 2 });
     }
 }
-function saveTripDay(date) {
+async function saveTripDay(date) {
     const val = id => (document.getElementById(id) || {}).value || '';
     const golf = segVal('tripEdGolf', DAY_GOLF);
     const feeRaw = golf ? '' : val('tripEdGreenFee').trim();
@@ -1269,15 +1252,13 @@ function saveTripDay(date) {
         greenFee: feeRaw ? fee : '', greenFeeCur: feeCur, fairway: golf ? '' : segVal('tripEdFairway', DAY_FAIRWAY),
         lunch: golf ? '' : segVal('tripEdLunch', MEAL_INCLUDED), groups: golf ? '' : val('tripEdGroups').trim(),
         stay: val('tripEdStay').trim(), bf: segVal('tripEdBf', MEAL_INCLUDED), memo: val('tripEdMemo').trim() };
-    const trip = findTrip(tripOpenId);
+    const trip = tripBeingEdited();
     const day = trip && tripDays(trip).find(d => d.date === date);
-    tripEditing = null;
     if (!day) { showToast('⚠️ 해당 일자를 찾을 수 없습니다. 다시 열어 주세요.'); renderTripPage(); return; }
     const draft = currentTripPlanDraft(trip, day);
     const selection = draft && next.course === draft.selection.course ? draft.selection : null;
-    tripPlanDraft = null;
     const changed = Object.keys(next).some(k => (day[k] || '') !== next[k]);
-    if (changed || statusChanged || selection) editTrip(t => {
+    if ((changed || statusChanged || selection) && !await editTrip(t => {
         const target = t.days.find(d => d.date === date);
         if (!target) return false;
         // 골프장 이름을 손으로 바꾸면 GORA에서 받아 둔 위치·예약 주소는 옛 골프장 것이라 걷는다.
@@ -1307,16 +1288,15 @@ function saveTripDay(date) {
         if (!target.fairway) delete target.fairway;
         if (!target.lunch) delete target.lunch;
         if (!target.groups) delete target.groups;
-    }, `✅ ${isoLabel(date)} 일정을 저장했습니다.`);
-    renderTripPage();
+    }, `✅ ${isoLabel(date)} 일정을 저장했습니다.`)) return;
+    if (tripBeingEdited() === trip) cancelTripEdit();
 }
 
-function saveTripMemo() {
+async function saveTripMemo() {
     const text = ((document.getElementById('tripEdTripMemo') || {}).value || '').trim();
-    const trip = findTrip(tripOpenId);
-    tripEditing = null;
-    if (trip && (trip.memo || '') !== text) editTrip(t => { t.memo = text; }, '✅ 공통 메모를 저장했습니다.');
-    renderTripPage();
+    const trip = tripBeingEdited();
+    if (trip && (trip.memo || '') !== text && !await editTrip(t => { t.memo = text; }, '✅ 공통 메모를 저장했습니다.')) return;
+    if (tripBeingEdited() === trip) cancelTripEdit();
 }
 
 // ─── 날씨 ───

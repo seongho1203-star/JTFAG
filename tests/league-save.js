@@ -15,24 +15,37 @@ function make() {
     const db = { payload: null, select: null };
     const client = { from() { return {
         select() { return { eq() { return { single: async () => db.select ? db.select() : {data:{id:1,payload:clone(db.payload)},error:null} }; } }; },
-        upsert(row) {
+        update(row) {
+            const filters = {};
+            return {
+                eq(key, value) { filters[key] = value; return this; },
+                is(key, value) { filters[key] = value; return this; },
+                select() { return write(row, filters); }
+            };
+        }
+    }; } };
+    function write(row, filters) {
             const sent = clone(row); calls.push(sent);
             active++; maxActive = Math.max(maxActive, active);
             return new Promise((resolve, reject) => pending.push({resolve, reject})).then(result => {
                 active--;
-                if (!result.error) db.payload = clone(sent.payload);
-                return result;
+                if (result.error) return result;
+                if (['by', 'n'].some(key => {
+                    const value = db.payload._rev?.[key];
+                    return (value == null ? null : String(value)) !== filters['payload->_rev->>' + key];
+                })) return { data: [], error: null };
+                db.payload = clone(sent.payload);
+                return { data: [{ id: 1 }], error: null };
             }, error => { active--; throw error; });
-        }
-    }; } };
+    }
     const ctx = {
         console:{log(){},warn(){},error(){}}, Date, Math, Intl, Promise,
-        supabase:{createClient:()=>client}, selectedMoneyRoundIdx:0,
+        supabase:{createClient:()=>client}, selectedMoneyRoundIdx:0, structuredClone,
         localStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,String(value))},
         showSaveStatus:text=>statuses.push(text),showToast:text=>toasts.push(text),
         loadMoneyTable:async()=>{loadMoneyCalls++;return false;},reapplyMyMoney:()=>false,
         applyHoleScores(){},mergeMissionData:()=>false,renderNoticeArea(){},renderAll(){},
-        setTimeout:(fn,ms)=>{timers.push({fn,ms});return timers.length;}
+        setTimeout:(fn,ms)=>{timers.push({fn,ms});return timers.length;},clearTimeout(){}
     };
     ctx.window = ctx; vm.createContext(ctx);
     const run = code => vm.runInContext(code, ctx);
@@ -76,21 +89,25 @@ async function loadProtection() {
     assert.equal(await x.boot(),false);
     assert.equal(x.run('JSON.stringify(appData)'),before);assert.equal(x.run('isLoaded'),true);
     const save=x.ctx.syncToSupabase(x.run('appData'));
-    assert.equal(x.calls.length,1,'a later read failure does not disable an already loaded session');
-    x.accept(0);assert.equal(await save,true);
+    assert.equal(await save,false,'failed fresh read prevents a stale write');
+    assert.equal(x.calls.length,0);
+    x.db.select=null;
+    const recovered=x.ctx.syncToSupabase(x.run('appData'));
+    await tick();
+    x.accept(0);assert.equal(await recovered,true);
 
     const initial=make();let auto;
     initial.ctx.applyHoleScores=()=>{auto=initial.ctx.syncToSupabase(initial.run('appData'));};
-    assert.equal(await initial.boot(),true);assert.equal(initial.calls.length,1,'initial score synchronization is allowed after a valid server read');
+    assert.equal(await initial.boot(),true);await tick();assert.equal(initial.calls.length,1,'initial score synchronization is allowed after a valid server read');
     initial.accept(0);assert.equal(await auto,true);
 }
 
 async function saveCompletion() {
     const x=make();await x.boot();
-    const a=x.ctx.syncToSupabase({noticeMemo:'A'});
+    const a=x.ctx.syncToSupabase({...x.db.payload,noticeMemo:'A'});
     let bDone=false,cDone=false;
-    const b=x.ctx.syncToSupabase({noticeMemo:'B'}).then(ok=>{bDone=true;return ok;});
-    const c=x.ctx.syncToSupabase({noticeMemo:'C',scoreRequests:[{id:'pending'}]}).then(ok=>{cDone=true;return ok;});
+    const b=x.ctx.syncToSupabase({...x.db.payload,noticeMemo:'B'}).then(ok=>{bDone=true;return ok;});
+    const c=x.ctx.syncToSupabase({...x.db.payload,noticeMemo:'C',scoreRequests:[{id:'pending'}]}).then(ok=>{cDone=true;return ok;});
     await tick();assert.equal(x.calls.length,1);assert.equal(bDone,false);assert.equal(cDone,false);
     x.accept(0);assert.equal(await a,true);await tick();
     assert.equal(x.calls.length,2,'pending changes remain coalesced to the latest state');
@@ -101,15 +118,57 @@ async function saveCompletion() {
     assert.equal(x.run('_saveBusy'),false);assert.equal(x.run('_saveWaiters.length'),0);
 
     const failure=make();await failure.boot();
-    const first=failure.ctx.syncToSupabase({noticeMemo:'will fail'});
-    const second=failure.ctx.syncToSupabase({noticeMemo:'will succeed'});
+    const first=failure.ctx.syncToSupabase({...failure.db.payload,noticeMemo:'will fail'});
+    const second=failure.ctx.syncToSupabase({...failure.db.payload,noticeMemo:'will succeed'});
+    await tick();
     failure.fail(0);assert.equal(await first,false);await tick();
     failure.accept(1);assert.equal(await second,true);
     const rejected=failure.ctx.syncToSupabase({noticeMemo:'network exception'});
-    failure.reject(2);assert.equal(await rejected,false);
+    await tick();failure.reject(2);assert.equal(await rejected,false);
     const next=failure.ctx.syncToSupabase({noticeMemo:'after exception'});
-    failure.accept(3);assert.equal(await next,true);assert.equal(failure.maxActive(),1);
+    await tick();failure.accept(3);assert.equal(await next,true);assert.equal(failure.maxActive(),1);
     assert.equal(failure.run('_saveWaiters.length'),0);assert.equal(failure.run('_saveBusy'),false);
+}
+
+async function tripProtection() {
+    const x=make();
+    x.db.payload.trips=[{id:'trip-one',title:'합성 여행',days:[{date:'2027-04-01',greenFee:9000}]}];
+    await x.boot();
+    x.run(source('trip.js'));
+    x.run("tripOpenId = 'trip-one'; beginTripEdit('memo')");
+    const tripSave=x.ctx.editTrip(t=>{t.memo='새 여행 메모';});
+    await tick();
+    x.db.payload._rev={by:'other',n:1};
+    x.db.payload.trips[0].days[0].greenFee=11330;
+    x.db.payload.noticeMemo='다른 기기의 공지';
+    x.accept(0);
+    await tick();
+    assert.equal(x.calls.length,2,'travel save retries a concurrent change');
+    x.accept(1);
+    assert.equal(await tripSave,true);
+    assert.equal(x.db.payload.trips[0].days[0].greenFee,11330);
+    assert.equal(x.db.payload.trips[0].memo,'새 여행 메모');
+    assert.equal(x.db.payload.noticeMemo,'다른 기기의 공지');
+
+    const stale=x.run('structuredClone(appData)');
+    stale.trips[0].memo='오래된 메모';
+    const otherSave=x.ctx.syncToSupabase(stale);
+    await tick();
+    x.accept(2);
+    assert.equal(await otherSave,true);
+    assert.equal(x.db.payload.trips[0].memo,'새 여행 메모','a stale non-travel save preserves current trips');
+
+    assert.equal(await x.ctx.editTrip(t=>{t.memo='같은 항목 변경';}),false);
+    assert.equal(x.calls.length,3,'stale conflicting travel fields never write');
+
+    x.run("beginTripEdit('memo')");
+    const failed=x.ctx.editTrip(t=>{t.memo='저장 중 연결 끊김';});
+    await tick();
+    x.fail(3);
+    assert.equal(await failed,false);
+    assert.equal(x.run('findTrip(tripOpenId).memo'),'새 여행 메모');
+    assert.equal(x.run("tripEditing"),'memo');
+    assert.equal(x.db.payload.trips[0].memo,'새 여행 메모');
 }
 
 function installConsumer(x,kind) {
@@ -160,6 +219,8 @@ async function consumers() {
     await loadProtection();
     await saveCompletion();
     await consumers();
+    await tripProtection();
+    console.log('PASS: 오래된 기기의 일반 저장, 동시 여행 저장, 편집 충돌 및 여행 저장 실패로부터 원본 보존');
     console.log('PASS: 조회 오류·빈 자료·잘못된 자료에서 기존 상태 보존, 기본값 저장·미확인 초기 상태 저장 차단');
     console.log('PASS: 정상 접속·초기 타수 동기화·재접속 오류 처리 유지');
     console.log('PASS: 요청별 저장 완료 대기, 대기 변경 병합, 동시 요청 최대 1개, 실패·예외 후 다음 저장 정상 처리');

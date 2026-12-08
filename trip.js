@@ -8,9 +8,7 @@
 //    travel?:{flightOut, flightBack, bagIn, bagKg, flightRef, car:'yes'|'no', carCo, carModel, carPick, carDrop, carIns, carRef},
 //    costs?, fund?, people?, fx?, payer?, account?, paid?, pack? — 여행 경비·준비물(아래 '여행 경비' 꼭지)}
 //   travel은 여행 전체에 한 벌(항공·렌트카·숙소 예약) — 적은 칸만 남고, 다 비우면 키째 지운다.
-// 고치는 차례는 다른 곳과 같다: saveState() → appData 수정 → syncToSupabase(appData).
-// **고칠 때는 순번이 아니라 id·날짜로 다시 찾는다** — 창이 떠 있는 사이 남의 저장이 들어오면
-// appData가 통째로 바뀌어 순번이 밀릴 수 있다(공금 로그·사진에서 겪은 그 자리다).
+// 여행을 저장할 때는 현재 서버 자료에 해당 여행의 변경분만 반영한다.
 
 const TRIP_SEED = {
     id: 'trip-2026-10-namdo',
@@ -88,6 +86,15 @@ function activeTrip() { return upcomingTrips()[0] || null; }
 let tripOpenId = null;
 // 'memo' · 'new' · 'settings' · 고치는 중인 날짜. 고치는 동안은 다시 그리지 않는다(적던 글이 날아간다).
 let tripEditing = null;
+let tripEditOriginal = null;
+
+function beginTripEdit(mode) {
+    tripEditing = mode;
+    tripEditOriginal = structuredClone(findTrip(tripOpenId));
+}
+function tripBeingEdited() {
+    return tripEditing && tripEditOriginal?.id === tripOpenId ? tripEditOriginal : findTrip(tripOpenId);
+}
 
 // ─── 여행 탭 ───
 // 예전엔 홈의 🧳 카드를 누르면 창이 떴다. 이제 네 번째 탭(맨 끝 — 자주 쓰는 탭이 아니다)이 그 자리다(사용자 요청).
@@ -345,7 +352,7 @@ function tripDatesChanged(which, pre = 'tripNew') {
     if (span) span.textContent = tripSpanText(s.value, e.value);
 }
 
-function createTrip() {
+async function createTrip() {
     const title = (document.getElementById('tripNewTitle').value || '').trim();
     const start = document.getElementById('tripNewStart').value;
     const end = document.getElementById('tripNewEnd').value;
@@ -362,11 +369,7 @@ function createTrip() {
         title, kind, memo: '',
         days: Array.from({ length: n }, (_, i) => ({ date: isoAdd(start, i), course: '', area: '', tee: '', stay: '', memo: '' }))
     };
-    saveState();
-    if (!Array.isArray(appData.trips)) appData.trips = [];
-    appData.trips.push(trip);
-    syncToSupabase(appData);
-    if (typeof updateNewInfoIndicators === 'function') updateNewInfoIndicators();
+    if (!await commitTripChange(null, trip)) return;
     tripOpenId = trip.id;
     tripEditing = null;
     showToast(`✅ ${title}을(를) 등록했습니다.`);
@@ -406,16 +409,74 @@ function closeTripSheet() {
     });
 }
 
-// 고치는 동안 들어온 남의 저장을 덮지 않게, 늘 지금 appData에서 다시 찾아 고친다.
-function editTrip(mutate, msg, waitForSave = false) {
-    if (!findTrip(tripOpenId)) { showToast('⚠️ 해당 여행을 찾을 수 없습니다. 다시 열어 주세요.'); tripEditing = null; renderTripPage(); return false; }
-    saveState();
-    const t = findTrip(tripOpenId);
-    if (mutate(t) === false) { historyStack.pop(); return false; }
-    const saved = syncToSupabase(appData);
-    if (typeof updateNewInfoIndicators === 'function') updateNewInfoIndicators();
+const TRIP_EDIT_CONFLICT = Symbol();
+let tripSaveBusy = false;
+
+function tripValueEqual(a, b) {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+    const keys = Object.keys(a);
+    return keys.length === Object.keys(b).length && keys.every(k => Object.hasOwn(b, k) && tripValueEqual(a[k], b[k]));
+}
+
+function mergeTripValue(before, edited, latest) {
+    if (tripValueEqual(before, edited)) return latest;
+    if (tripValueEqual(before, latest) || tripValueEqual(edited, latest)) return edited;
+    if (![before, edited, latest].every(value => value && typeof value === 'object' && !Array.isArray(value))) return TRIP_EDIT_CONFLICT;
+
+    const entries = [];
+    for (const key of new Set([...Object.keys(before), ...Object.keys(edited), ...Object.keys(latest)])) {
+        const value = mergeTripValue(Object.hasOwn(before, key) ? before[key] : undefined,
+            Object.hasOwn(edited, key) ? edited[key] : undefined, Object.hasOwn(latest, key) ? latest[key] : undefined);
+        if (value === TRIP_EDIT_CONFLICT) return value;
+        if (value !== undefined) entries.push([key, value]);
+    }
+    return Object.fromEntries(entries);
+}
+
+async function commitTripChange(before, after, remember = true) {
+    if (tripSaveBusy) { showToast('여행을 저장 중입니다.'); return false; }
+    if (!leagueReadReady) { showToast('⚠️ 서버 연결을 확인한 뒤 다시 저장해 주세요.'); return false; }
+    const id = (after || before).id;
+    tripSaveBusy = true;
+    try {
+        const saved = await updateLeaguePayload(latest => {
+            const trips = [...(Array.isArray(latest.trips) ? latest.trips : [TRIP_SEED])];
+            const index = trips.findIndex(t => t?.id === id);
+            const merged = mergeTripValue(before || undefined, after || undefined, trips[index]);
+            if (merged === TRIP_EDIT_CONFLICT) return null;
+            if (index >= 0 && merged) trips[index] = merged;
+            else if (index >= 0) trips.splice(index, 1);
+            else if (merged) trips.push(merged);
+            return { ...latest, trips };
+        });
+        if (!saved) {
+            showToast('⚠️ 다른 기기에서 같은 항목을 변경했습니다. 입력한 내용은 이 화면에 남아 있습니다.');
+            return false;
+        }
+        if (remember) saveState({ tripUndo: { before, after } });
+        leagueReadVersion++;
+        appData.trips = saved.trips;
+        if (typeof updateNewInfoIndicators === 'function') updateNewInfoIndicators();
+        calendarMaybeChanged(saved);
+        return true;
+    } catch (error) {
+        console.error('여행 저장 실패:', error);
+        showToast('⚠️ 여행을 저장하지 못했습니다. 연결 상태를 확인하고 다시 저장해 주세요.');
+        return false;
+    } finally {
+        tripSaveBusy = false;
+    }
+}
+
+async function editTrip(mutate, msg) {
+    const before = tripBeingEdited();
+    if (!before) { showToast('⚠️ 해당 여행을 찾을 수 없습니다. 다시 열어 주세요.'); return false; }
+    const after = structuredClone(before);
+    if (mutate(after) === false) return false;
+    if (!tripValueEqual(before, after) && !await commitTripChange(before, after)) return false;
     if (msg) showToast(msg);
-    return waitForSave ? saved : true;
+    return true;
 }
 
 const dayFilled = d => !!(d && (d.course || d.tee || d.stay || d.memo || d.area || d.golf || d.greenFee || d.fairway || d.lunch || d.groups));
@@ -432,20 +493,20 @@ async function saveTripSettings() {
     if (end < start) { showToast('⚠️ 종료일이 출발일보다 빠릅니다.'); return; }
     const n = isoDiff(start, end) + 1;
     if (n > TRIP_MAX_DAYS) { showToast(`⚠️ 여행은 ${TRIP_MAX_DAYS}일까지 등록할 수 있습니다.`); return; }
-    const trip = findTrip(tripOpenId);
+    const trip = tripBeingEdited();
     if (!trip) return;
     const old = tripDays(trip);
     const datesChanged = !old.length || old[0].date !== start || old.length !== n;
     const dropped = old.slice(n).filter(dayFilled);
     if (datesChanged && dropped.length && !await showConfirmPrompt(`일정이 단축되어 <b>${dropped.map(d => `${old.indexOf(d) + 1}일차`).join(', ')}</b> 일정이 삭제됩니다.<br><span style="font-weight:500;color:#6b7075;">입력한 날짜별 정보도 함께 삭제됩니다.</span>`, '변경')) return;
     if (trip.title !== title || tripKind(trip) !== kind || datesChanged) {
-        editTrip(t => {
+        if (!await editTrip(t => {
             t.title = title; t.kind = kind;
             if (datesChanged) {
                 const cur = tripDays(t);   // 묻는 사이 남이 고쳤을 수 있어 지금 것을 다시 읽는다
                 t.days = Array.from({ length: n }, (_, i) => ({ ...(cur[i] || { course: '', area: '', tee: '', stay: '', memo: '' }), date: isoAdd(start, i) }));
             }
-        }, datesChanged ? `✅ ${tripSpanText(start, end)}(으)로 변경했습니다.` : '✅ 저장했습니다.');
+        }, datesChanged ? `✅ ${tripSpanText(start, end)}(으)로 변경했습니다.` : '✅ 저장했습니다.')) return;
     }
     closeTripSheet(); tripEditing = null; renderTripPage();
 }
@@ -453,13 +514,8 @@ async function deleteTrip() {
     const trip = findTrip(tripOpenId);
     if (!trip) return;
     if (!await showConfirmPrompt(`<b>${escapeHtml(trip.title)}</b>을(를) 삭제할까요?<br><span style="font-weight:500;color:#6b7075;">일정·메모가 모두 삭제됩니다. 직후에는 ↩️ 되돌리기로 복구할 수 있습니다.</span>`, '삭제')) return;
-    const id = trip.id;
-    if (!findTrip(id)) return;
+    if (!await commitTripChange(trip, null)) return;
     closeTripSheet();
-    saveState();
-    appData.trips = (appData.trips || []).filter(t => !t || t.id !== id);
-    syncToSupabase(appData);
-    if (typeof updateNewInfoIndicators === 'function') updateNewInfoIndicators();
     showToast('🗑️ 여행을 삭제했습니다.');
     tripOpenId = (activeTrip() || allTrips()[0] || {}).id || null;
     tripEditing = null;

@@ -826,12 +826,12 @@ function importGoraPlan(i, j) {
     closeGora();
     previewTripGoraPlan(trip, day, selection, plan);
 }
-function pickGoraCourse(i) {
+async function pickGoraCourse(i) {
     const it = gora.items[i];
     const date = gora.date;
     if (!it || !date) return;
     const selection = goraDaySelection(it, it.url);
-    const ok = editTrip(t => {
+    const ok = await editTrip(t => {
         const d = t.days.find(x => x.date === date);
         if (!d) return false;
         d.course = selection.course;

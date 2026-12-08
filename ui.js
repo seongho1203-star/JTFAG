@@ -20,6 +20,8 @@ window.addEventListener('DOMContentLoaded', async () => {
             // 다시 그릴 이유가 없고, 그리는 순간 적고 있던 금액 칸이 되돌아간다.
             // (저장을 한 줄로 세우므로 내 로컬 상태가 내가 보낸 것보다 뒤처질 수 없다.)
             if (isMyEcho(payload.new.payload)) { showSaveStatus("⚡ 동기화 완료"); return; }
+            if (!leagueReadReady) return;
+            leagueReadVersion++;
             const prevData = appData;
             appData = payload.new.payload;
             if (!appData.roundMoney) appData.roundMoney = getDefaultData().roundMoney;
@@ -717,9 +719,22 @@ function updateLockUI() {
     if (fundDisplay) fundDisplay.textContent = formatFundString(appData.clubFund);
 }
 
-function undoLastAction() {
+async function undoLastAction() {
     if (historyStack.length === 0) { showToast("⚠️ 되돌릴 이전 내역이 없습니다."); return; }
-    const snapshot = JSON.parse(historyStack.pop());
+    const entry = historyStack.pop();
+    const history = JSON.parse(entry);
+    if (history.tripUndo) {
+        const { before, after } = history.tripUndo;
+        if (!await commitTripChange(after, before, false)) { historyStack.push(entry); return; }
+        showToast("↩️ 이전 여행 상태로 되돌렸습니다.");
+        renderAll();
+        return;
+    }
+    const snapshot = history.leagueReset || history;
+    if (!history.leagueReset) {
+        if (appData.trips !== undefined) snapshot.trips = appData.trips;
+        else delete snapshot.trips;
+    }
     // 금액은 테이블이 진짜라 사본을 덮어씌우는 것만으로는 안 돌아간다. 내 칸만 테이블에 되돌려 쓴다
     // (사본에 든 남의 금액은 그때 값이라, 그대로 쓰면 그 뒤에 남이 적은 금액을 지운다).
     if (typeof commitUndoMoney === 'function') commitUndoMoney(appData, snapshot);
@@ -727,6 +742,7 @@ function undoLastAction() {
     ['missions', 'mulligans', 'missionResets', 'missionRestores', 'predictions', 'seasonFinal', 'seasonShut', 'seasonSpecial'].forEach(k => { if (appData[k] !== undefined) snapshot[k] = appData[k]; });
     appData = snapshot;
     if (typeof overlayMoney === 'function') overlayMoney();
-    syncToSupabase(appData); showToast("↩️ 이전 상태로 되돌렸습니다."); renderAll();
+    syncToSupabase(appData, history.leagueReset ? { trips: snapshot.trips } : undefined);
+    showToast("↩️ 이전 상태로 되돌렸습니다."); renderAll();
 }
 

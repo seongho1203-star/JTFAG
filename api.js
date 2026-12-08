@@ -513,12 +513,15 @@ let leagueReadReady = false;  // 서버 자료를 한 번 확인하기 전에는
 let golferAvgScores = {};
 let golferMinScores = {};
 
-function saveState() {
+function saveState(snapshot = appData) {
     if (historyStack.length >= 10) historyStack.shift();
-    historyStack.push(JSON.stringify(appData));
+    historyStack.push(JSON.stringify(snapshot));
 }
 
+let leagueReadVersion = 0;
+
 async function fetchFromSupabase() {
+    const version = ++leagueReadVersion;
     let prevData = null;
     try {
         const { data, error } = await window._supabase.from(window.SUPABASE_TABLE).select('*').eq('id', 1).single();
@@ -530,6 +533,7 @@ async function fetchFromSupabase() {
             throw new Error('서버 리그 자료가 없거나 유효하지 않습니다.');
         }
         // 조회 실패·빈 응답을 새 리그로 판단해 초기값을 upsert하지 않는다.
+        if (version !== leagueReadVersion) return false;
         prevData = appData;
         appData = payload;
         leagueReadReady = true;
@@ -586,12 +590,12 @@ let _saveBusy = false;
 let _saveNext = null;
 let _saveWaiters = [];
 
-function syncToSupabase(dataToSave) {
+function syncToSupabase(dataToSave, tripOverride) {
     if (!leagueReadReady) {
         showSaveStatus("⚠️ 서버 자료 확인 후 다시 시도해 주세요.");
         return Promise.resolve(false);
     }
-    _saveNext = dataToSave || appData;      // 언제나 '가장 마지막 상태'만 남긴다
+    _saveNext = { snap: dataToSave || appData, tripOverride: tripOverride || _saveNext?.tripOverride };
     const saved = new Promise(resolve => _saveWaiters.push(resolve));
     if (!_saveBusy) flushSupabaseSaves();
     return saved;                           // 이미 보내는 중이어도 내 요청이 포함된 저장의 응답까지 기다린다.
@@ -601,18 +605,53 @@ async function flushSupabaseSaves() {
     _saveBusy = true;
     try {
         while (_saveNext) {
-            const snap = _saveNext; _saveNext = null;
+            const { snap, tripOverride } = _saveNext; _saveNext = null;
             const waiters = _saveWaiters; _saveWaiters = [];
             let saved = false;
             try {
-                snap._rev = { by: CLIENT_ID, n: ++_revSeq };
-                const { error } = await window._supabase.from(window.SUPABASE_TABLE).upsert({ id: 1, payload: snap });
-                if (error) { console.error("Save Error:", error); showSaveStatus("⚠️ 저장 실패"); }
-                else { saved = true; showSaveStatus("⚡ 동기화 완료"); calendarMaybeChanged(snap); }
+                const written = await updateLeaguePayload(latest => {
+                    const next = { ...snap };
+                    if (tripOverride) {
+                        if (Array.isArray(tripOverride.trips)) next.trips = tripOverride.trips;
+                        else delete next.trips;
+                    }
+                    else if (Array.isArray(latest.trips)) next.trips = latest.trips;
+                    else if (typeof TRIP_SEED !== 'undefined') next.trips = [TRIP_SEED];
+                    else delete next.trips;
+                    return next;
+                });
+                saved = true;
+                showSaveStatus("⚡ 동기화 완료");
+                calendarMaybeChanged(written);
             } catch (err) { console.error("Sync Exception:", err); showSaveStatus("⚠️ 저장 실패"); }
             finally { waiters.forEach(resolve => resolve(saved)); }
         }
     } finally { _saveBusy = false; }
+}
+
+// 조회 뒤 다른 기기가 먼저 쓰면 0행이 갱신된다. 최신 행을 다시 읽고 변경분을 재적용한다.
+async function updateLeaguePayload(build) {
+    const table = () => window._supabase.from(window.SUPABASE_TABLE);
+    for (let attempt = 0; attempt < 4; attempt++) {
+        const { data, error } = await table().select('payload').eq('id', 1).single();
+        if (error || !data?.payload || !Number.isInteger(data.payload.totalRounds) || data.payload.totalRounds < 1
+            || !data.payload.scores || typeof data.payload.scores !== 'object' || Array.isArray(data.payload.scores)) {
+            throw error || new Error('리그 자료를 읽지 못했습니다.');
+        }
+        const next = build(data.payload);
+        if (!next) return null;
+        next._rev = { by: CLIENT_ID, n: ++_revSeq };
+        let query = table().update({ payload: next }).eq('id', 1);
+        for (const field of ['by', 'n']) {
+            const value = data.payload._rev?.[field];
+            const column = 'payload->_rev->>' + field;
+            query = value == null ? query.is(column, null) : query.eq(column, String(value));
+        }
+        const result = await query.select('id');
+        if (result.error) throw result.error;
+        if (result.data?.length) return next;
+    }
+    throw new Error('동시 저장으로 리그 자료가 계속 변경됩니다.');
 }
 
 // 실시간으로 돌아온 payload가 내가 보낸 것인가. 내 것이면 다시 그릴 필요가 없다.

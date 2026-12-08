@@ -147,30 +147,36 @@ async function readPayload() {
     return (rows[0] && rows[0].payload) || null;
 }
 
-// 상태만 갱신한다. 그 사이 앱이 payload를 바꿨을 수 있어 직전에 다시 읽어서 덮어쓴다.
+// 판독 중 들어온 앱 저장을 보존하도록 조회한 버전과 같은 행만 갱신한다.
 async function writeStatuses(results) {
-    const payload = await readPayload();
-    if (!payload || !Array.isArray(payload.scoreRequests)) return;
-    let changed = false;
-    payload.scoreRequests.forEach(req => {
-        const r = results.get(req.id);
-        if (!r) return;
-        req.status = r.status;
-        req.note = r.note;
-        changed = true;
-    });
-    if (!changed) return;
+    for (let attempt = 0; attempt < 4; attempt++) {
+        const payload = await readPayload();
+        if (!payload || !Array.isArray(payload.scoreRequests)) return;
+        let changed = false;
+        for (const req of payload.scoreRequests) {
+            const result = results.get(req.id);
+            if (!result) continue;
+            req.status = result.status;
+            req.note = result.note;
+            changed = true;
+        }
+        if (!changed) return;
 
-    // **쓰는 사람 도장을 내 것으로 바꾼다.** 앱은 `_rev.by`가 자기 것이면 '내가 보낸 메아리'로
-    // 보고 그 실시간 이벤트를 통째로 무시한다(금액 칸이 되돌아가는 걸 막는 장치다).
-    // 읽어 온 payload의 도장을 그대로 두고 쓰면, 마지막에 쓴 사람의 앱이 이 갱신을
-    // 자기 메아리로 착각해 **판독 결과가 그 사람 화면에만 안 뜬다.**
-    payload._rev = { by: 'workflow', n: Date.now() };
-
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/${TABLE}?id=eq.1`, {
-        method: 'PATCH', headers, body: JSON.stringify({ payload })
-    });
-    if (!res.ok) throw new Error(`상태 갱신 실패: ${res.status} ${await res.text()}`);
+        const url = new URL(`${SUPABASE_URL}/rest/v1/${TABLE}`);
+        url.searchParams.set('id', 'eq.1');
+        url.searchParams.set('select', 'id');
+        for (const field of ['by', 'n']) {
+            const value = payload._rev?.[field];
+            url.searchParams.set('payload->_rev->>' + field, value == null ? 'is.null' : 'eq.' + value);
+        }
+        payload._rev = { by: 'workflow', n: Date.now() };
+        const res = await fetch(url, {
+            method: 'PATCH', headers: { ...headers, Prefer: 'return=representation' }, body: JSON.stringify({ payload })
+        });
+        if (!res.ok) throw new Error(`상태 갱신 실패: ${res.status} ${await res.text()}`);
+        if ((await res.json()).length) return;
+    }
+    throw new Error('동시 저장으로 판독 결과를 갱신하지 못했습니다.');
 }
 
 async function fetchImage(url) {
