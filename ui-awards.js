@@ -260,11 +260,11 @@ function checkAwardsCeremony() {
 let seasonPick = { last: 0, year: 0, name: '', note: '' };
 
 async function openSeasonFinalPrompt() {
-    const y = currentSeason();
-    const total = appData.totalRounds || 0;
+    const y = seasonFinalTarget();
     const cur = seasonFinalRound(y);
+    const rounds = seasonRoundIdx(y).map(r => r + 1).reverse();
     const opts = ['<option value="0">지정 안 함 (12월 31일까지)</option>']
-        .concat(Array.from({ length: total }, (_, i) => total - i).map(n => `<option value="${n}"${n === cur ? ' selected' : ''}>${n}차</option>`)).join('');
+        .concat(rounds.map(n => `<option value="${n}"${n === cur ? ' selected' : ''}>${n}차</option>`)).join('');
     seasonPick.last = cur;
     const ok = await showConfirmPrompt(`<b>${y} 시즌 마지막 차수</b><br>
         <select onchange="seasonPick.last = Number(this.value)" style="margin:10px 0 8px; width:100%; padding:8px; border-radius:8px; border:1px solid #d8dbd2; font-size:0.9rem; font-weight:700; background:#fff;">${opts}</select>
@@ -272,6 +272,10 @@ async function openSeasonFinalPrompt() {
     if (!ok) return;
     const n = seasonPick.last;
     if (n === cur) return;
+    if (seasonFinalTarget() !== y || (n && seasonOfRound(n - 1) !== y)) {
+        showToast('시즌 정보가 변경됐습니다. 마지막 차수를 다시 선택해 주세요.');
+        return;
+    }
     if (!appData.seasonFinal || typeof appData.seasonFinal !== 'object') appData.seasonFinal = {};
     appData.seasonFinal[y] = n;   // 해제는 0으로 적는다(합칠 때 되살아나지 않게)
     syncToSupabase(appData);
@@ -306,6 +310,6 @@ async function openSeasonMeritPrompt() {
 // 관리자 메뉴 → `🎬 시상식 미리보기` — 시즌이 안 끝났어도 지금 기록으로 한 번 훑어본다. 아무것도 저장하지 않는다(기기 기록도 안 건드린다).
 function previewAwardsCeremony() {
     closeAdminModal();
-    openAwardsCeremony(currentSeason(), true, true);
+    openAwardsCeremony(latestScoredSeason(), true, true);
 }
 

@@ -248,7 +248,7 @@ function renderAdminModal() {
     const row = (label, sub, onclick, cls) => `<button type="button" class="admin-row${cls ? ' ' + cls : ''}" onclick="${onclick}">
             <span class="admin-row-t">${label}</span>${sub ? `<span class="admin-row-s">${sub}</span>` : ''}<i class="admin-row-go">›</i></button>`;
     const group = (title, rows) => `<div class="admin-group"><div class="admin-group-t">${title}</div><div class="admin-card">${rows.join('')}</div></div>`;
-    const season = currentSeason(), finalRound = seasonFinalRound(season);
+    const season = seasonFinalTarget(), finalRound = seasonFinalRound(season);
 
     let html = group('운영', [
         row('알림 설정', getNotifySettings().daysBefore.map(notifyDayName).join(' · '), 'openNotifySettings()'),

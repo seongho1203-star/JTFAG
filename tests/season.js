@@ -38,6 +38,13 @@ assert.equal(run('seasonMap().slice(12).join()'), '2026,2026,2027,2027', '16차�
 assert.equal(run('seasonOfRound(14)'), 2027);
 assert.equal(run('seasonRoundIdx(2027).join()'), '14,15');
 
+const scheduledNextSeason = build();
+assert.equal(scheduledNextSeason.run(`appData.totalRounds=15; appData.roundDates={15:'2027-03-29'}; currentSeason()`), 2027);
+assert.equal(scheduledNextSeason.run('latestScoredSeason()'), 2026, '미리보기는 마지막 경기 시즌을 연다');
+assert.equal(scheduledNextSeason.run('seasonFinalTarget()'), 2026, '내년 일정이 잡혀 있어도 올해를 먼저 마감한다');
+assert.equal(scheduledNextSeason.run('seasonRoundIdx(seasonFinalTarget()).at(-1) + 1'), 14, '예정된 다음 시즌 차수는 마감 목록에서 빠진다');
+assert.equal(scheduledNextSeason.run('appData.seasonFinal={2026:14}; seasonFinalTarget()'), 2027, '시즌 마감 후에는 다음 시즌을 표시한다');
+
 // 2) 마지막 차수 지정 — 그 번호까지는 그 시즌, 그 뒤는 날짜와 상관없이 다음 시즌
 run("appData.roundDates={};appData.seasonFinal={2026:12}");
 assert.equal(run('seasonMap().slice(10).join()'), '2026,2026,2027,2027,2027,2027');

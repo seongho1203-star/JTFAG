@@ -90,6 +90,18 @@ function currentSeasonQuick(sm) {
 }
 // 지금 진행 중인 시즌 — 마무리된 시즌은 건너뛴다(마지막 차수 정산이 끝나면 곧바로 다음 시즌이다).
 function currentSeason() { return currentSeasonQuick(seasonMap()); }
+
+// 다음 시즌에 잡힌 예정 라운드가 있어도 실제 마지막 경기의 시즌에서 마감한다.
+function latestScoredSeason() {
+    const r = typeof lastScoredRound === 'function' ? lastScoredRound() : -1;
+    return r >= 0 ? seasonOfRound(r) : kstYearNow();
+}
+function seasonFinalTarget() {
+    let y = Math.max(kstYearNow(), latestScoredSeason());
+    while (seasonClosed(y)) y++;
+    return y;
+}
+
 // 시상이 열린(=마무리된) 시즌 목록 — 오래된 것부터
 function closedSeasons() {
     const out = [];
