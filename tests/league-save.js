@@ -169,6 +169,20 @@ async function tripProtection() {
     assert.equal(x.run('findTrip(tripOpenId).memo'),'새 여행 메모');
     assert.equal(x.run("tripEditing"),'memo');
     assert.equal(x.db.payload.trips[0].memo,'새 여행 메모');
+
+    const old = clone(x.db.payload);
+    let returnOld;
+    x.db.select=()=>new Promise(resolve=>{returnOld=()=>resolve({data:{payload:old},error:null});});
+    const laggingRead=x.boot();
+    await tick();
+    x.db.select=null;
+    const saved=x.ctx.editTrip(t=>{t.memo='화면 복귀 중 저장';});
+    await tick();
+    x.accept(4);
+    assert.equal(await saved,true);
+    returnOld();
+    assert.equal(await laggingRead,false);
+    assert.equal(x.run('findTrip(tripOpenId).memo'),'화면 복귀 중 저장','an earlier response cannot replace a just-saved trip');
 }
 
 function installConsumer(x,kind) {

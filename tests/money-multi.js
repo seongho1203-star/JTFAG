@@ -124,6 +124,11 @@ async function openPhone(browser, name) {
   p.on('pageerror', e => console.log(`PAGEERROR[${name}]`, e.message));
   await p.exposeFunction('__dbCall', (op, table, rows, opts) => dbCall(op, table, rows, opts));
   await p.route('**/@supabase/supabase-js**', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: STUB }));
+  await p.route('**/stats.js*', r => r.fulfill({
+    contentType: 'application/javascript',
+    body: 'const ROUND_HOLES = {}, ROUND_STATS = {}, CUMULATIVE_STATS = ' +
+      JSON.stringify(Object.fromEntries(GOLFERS.map(name => [name, { holeInOne: 0, eagle: 0, birdie: 0, par: 0, doublePar: 0 }]))) + ';'
+  }));
   await p.route('**/rank-icon/**', r => r.fulfill({ status: 200, contentType: 'image/png', body: SQ }));
   await p.route('**/api.open-meteo.com/**', r => r.abort());
   await p.route('**/functions/v1/**', r => r.abort());
@@ -289,7 +294,7 @@ async function converged(label, expect, waitMs = 2500) {
     console.log('\n── 차수를 지웠다 되돌리면 금액이 돌아오고, 새로 만들면 비어 있다 ──');
     await 신성호.evaluate(() => { removeRound(); });
     await sleep(300);
-    await 신성호.evaluate(() => { const x = [...document.querySelectorAll('button')].find(e => e.textContent.trim() === '지우기'); if (x) x.click(); });
+    await 신성호.evaluate(() => { const x = [...document.querySelectorAll('button')].find(e => e.textContent.trim() === '삭제' && e.parentElement.parentElement.textContent.includes('차전을 삭제할까요?')); if (x) x.click(); });
     await sleep(1500);
     ok((await 김지명.evaluate(() => appData.totalRounds)) === 5, '6차가 지워졌다 (모든 화면)');
     await 신성호.evaluate(() => undoLastAction());
@@ -297,7 +302,7 @@ async function converged(label, expect, waitMs = 2500) {
     await converged('지웠다 되돌린 뒤', want2);
     await 신성호.evaluate(() => { removeRound(); });
     await sleep(300);
-    await 신성호.evaluate(() => { const x = [...document.querySelectorAll('button')].find(e => e.textContent.trim() === '지우기'); if (x) x.click(); });
+    await 신성호.evaluate(() => { const x = [...document.querySelectorAll('button')].find(e => e.textContent.trim() === '삭제' && e.parentElement.parentElement.textContent.includes('차전을 삭제할까요?')); if (x) x.click(); });
     await sleep(1200);
     await 신성호.evaluate(() => addRound());
     await sleep(2000);
