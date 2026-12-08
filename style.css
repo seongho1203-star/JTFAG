@@ -1290,6 +1290,7 @@ input.course-input { background-color: var(--input-bg); border-color: var(--card
 .cost-list { margin-top: 8px; }
 .cost-row { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line); }
 .cost-row:first-child { border-top: none; }
+.cost-row:has(.cost-receipts) { align-items: flex-start; }
 .cost-cat-tag { flex: 0 0 auto; min-width: 40px; padding: 2px 6px; border-radius: 6px; background: #f1f2ef; color: var(--text-sub); font-size: 0.66rem; font-weight: 800; text-align: center; }
 .cost-main { flex: 1 1 auto; min-width: 0; }
 .cost-name { display: block; font-size: 0.8rem; font-weight: 700; color: var(--text-main); word-break: keep-all; overflow-wrap: anywhere; }
@@ -1304,6 +1305,17 @@ input.course-input { background-color: var(--input-bg); border-color: var(--card
 .cost-send small { color: var(--text-sub); font-size: 0.68rem; }
 .cost-account { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 4px; padding: 4px 4px 4px 10px; border-radius: 8px; background: #f6f6f3; font-weight: 700; word-break: keep-all; overflow-wrap: anywhere; }
 .cost-edit { margin-top: 6px; padding: 6px; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
+.cost-form { margin: 0; padding: 0; min-inline-size: 0; border: 0; }
+.cost-receipts { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 4px; }
+.cost-receipt-editor { padding-top: 4px; }
+.cost-receipt-hint { margin-top: 8px; }
+.cost-receipt-link, .cost-receipt-add, .cost-receipt-remove { display: inline-flex; align-items: center; min-height: 32px; color: var(--primary-gold); font: inherit; font-size: .8rem; font-weight: 750; }
+.cost-receipt-link { padding: 0 8px; border-radius: 7px; background: var(--gold-light); text-decoration: none; white-space: nowrap; }
+.cost-receipt-add, .cost-receipt-remove { padding: 0 8px; border: 0; border-radius: 7px; background: transparent; cursor: pointer; }
+.cost-receipt-add { background: var(--gold-light); }
+.cost-receipt-file { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; padding-left: 2px; border: 1px solid var(--line); border-radius: 8px; }
+.cost-receipt-name { padding-left: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .8rem; }
+.cost-form:disabled button { cursor: wait; opacity: .6; }
 .cost-edit-line { display: flex; gap: 5px; align-items: center; }
 .cost-edit-line + .cost-edit-line { margin-top: 5px; }
 .cost-edit-line input, .cost-edit-line select { min-width: 0; padding: 6px 7px; border: 1px solid #cbd5e1; border-radius: 7px; background: #fff; color: #0f172a; font-family: inherit; font-size: 14px; font-weight: 500; }

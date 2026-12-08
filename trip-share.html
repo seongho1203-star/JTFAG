@@ -33,6 +33,8 @@ h2{font-size:19px;letter-spacing:-.02em;margin:0 0 13px}
 .cost-name{color:#41516a;overflow-wrap:anywhere}
 .cost-status{font-size:.82em;color:var(--muted);white-space:nowrap}
 .cost-amount{font-weight:650;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cost-receipts{display:flex;flex-wrap:wrap;gap:4px 6px;margin-top:4px}
+.cost-receipt{display:inline-flex;align-items:center;min-height:34px;padding:0 9px;border-radius:8px;background:var(--pale);color:var(--blue);font-size:13px;font-weight:750;text-decoration:none;white-space:nowrap}
 .exchange-focus{padding:12px 14px;border:1px solid var(--line);border-radius:13px;background:var(--pale)}
 .exchange-label{margin-bottom:2px;font-size:13px;font-weight:800;color:var(--blue)}
 .exchange-amount{display:block;color:var(--blue);font-size:26px;line-height:1.25;font-weight:850;font-variant-numeric:tabular-nums}
@@ -78,7 +80,7 @@ window.golfers = ['', '', '', ''];
 window.formatNumber = function(n){return Number(n).toLocaleString('ko-KR');};
 </script>
 <script src="trip.js"></script>
-<script src="trip-travel.js?rev=exchange-summary"></script>
+<script src="trip-travel.js?rev=receipts"></script>
 <script src="trip-gora.js?rev=share-rating"></script>
 <script>
 (async function(){
@@ -179,6 +181,16 @@ window.formatNumber = function(n){return Number(n).toLocaleString('ko-KR');};
           var r=node("div","cost-item"),info=node("div","");
           info.appendChild(node("div","cost-name",item.name));
           if(item.status)info.appendChild(node("div","cost-status",item.status));
+          var receipts=tripReceiptPaths(item.receipts,TRIP_RECEIPT_LIMIT*2);
+          if(receipts.length){
+            var links=node("div","cost-receipts");
+            receipts.forEach(function(path,index){
+              var link=node("a","cost-receipt",receipts.length===1?"영수증 보기":"영수증 "+(index+1)+" 보기");
+              link.href=tripReceiptUrl(path);link.target="_blank";link.rel="noopener noreferrer";
+              links.appendChild(link);
+            });
+            info.appendChild(links);
+          }
           r.append(info,node("div","cost-amount",item.amount));
           list.appendChild(r);
         });

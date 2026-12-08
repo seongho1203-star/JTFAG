@@ -260,6 +260,20 @@ const PACK_DOMESTIC = ['골프용품', '개인 상비약', '신분증'];
 const costNum = v => { const n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.]/g, '')); return isFinite(n) && n > 0 ? n : 0; };
 function tripPeople(trip) { const n = parseInt(trip && trip.people, 10); return n >= 1 && n <= 20 ? n : golfers.length; }
 function tripFx(trip) { const n = costNum(trip && trip.fx); return tripCur(trip) && n > 0 && n < 100000 ? n : 0; }
+const TRIP_RECEIPT_LIMIT = 5;
+const TRIP_RECEIPT_BUCKET = 'round-photos';
+const TRIP_RECEIPT_DIR = 'trip-receipts';
+const TRIP_RECEIPT_PATH = /^trip-receipts\/[a-f0-9-]{36}\.(jpg|pdf)$/;
+const TRIP_RECEIPT_IMAGE = /\.(jpe?g|png|webp|heic|heif)$/i;
+function tripReceiptPaths(value, limit = TRIP_RECEIPT_LIMIT) {
+    return Array.isArray(value) ? [...new Set(value.filter(path => typeof path === 'string' && TRIP_RECEIPT_PATH.test(path)))].slice(0, limit) : [];
+}
+function tripReceiptUrl(path) {
+    return `${SUPABASE_URL}/storage/v1/object/public/${TRIP_RECEIPT_BUCKET}/${path}`;
+}
+function costItemReceipts(item) {
+    return [...new Set([...(item.receipts || []), ...(item.linkedReceipts || [])])];
+}
 function tripCosts(trip) {
     return rawTripCosts(trip).map(c => ({
         id: ID_RE.test(c.id || '') ? c.id : '',
@@ -268,7 +282,8 @@ function tripCosts(trip) {
         amt: costNum(c.amt),
         cur: c.cur && c.cur !== 'KRW' && tripCur(trip) ? 'F' : 'KRW',
         unit: COST_UNITS[c.unit] ? c.unit : 'person',
-        status: Object.hasOwn(COST_STATUS, c.status) ? c.status : 'paid'
+        status: Object.hasOwn(COST_STATUS, c.status) ? c.status : 'paid',
+        receipts: tripReceiptPaths(c.receipts)
     }));
 }
 function rawTripCosts(trip) {
@@ -298,11 +313,12 @@ function tripCostItems(trip, people, localCur) {
         ) : -1;
         if (match >= 0) {
             unmatched[match].matchedDate = day.date;
+            unmatched[match].linkedReceipts = tripReceiptPaths(day.greenFeeReceipts);
             unmatched.splice(match, 1);
             continue;
         }
         const status = Object.hasOwn(COST_STATUS, day.greenFeeStatus) ? day.greenFeeStatus : 'local';
-        linked.push({ cat: 'golf', title: `${isoLabel(day.date, true)} ${course || '골프장 미정'}`, date: day.date, amt, cur, unit: 'person', status });
+        linked.push({ cat: 'golf', title: `${isoLabel(day.date, true)} ${course || '골프장 미정'}`, date: day.date, amt, cur, unit: 'person', status, receipts: tripReceiptPaths(day.greenFeeReceipts) });
     }
     return [...manual, ...linked];
 }
@@ -464,6 +480,71 @@ function bookingCostSummary(trip, cat) {
     }
     return Object.keys(amounts).length ? travelRow(BOOKING_COST_LABELS[cat], moneyText(amounts) + ' · 1인', '') : '';
 }
+function tripReceiptLinkHtml(path, label) {
+    return `<a class="cost-receipt-link" href="${tripReceiptUrl(path)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+}
+function tripReceiptEditorHtml(row, group, index) {
+    const paths = row.receipts || [];
+    const uploads = row.receiptUploads || [];
+    const remove = (type, i, number) => `<button type="button" class="cost-receipt-remove" onclick="removeTripReceipt('${group}', ${index}, '${type}', ${i})" aria-label="영수증 ${number} 첨부 해제">✕</button>`;
+    return `<div class="cost-receipts cost-receipt-editor">
+        ${paths.map((path, i) => `<span class="cost-receipt-file">${tripReceiptLinkHtml(path, `영수증 ${i + 1}`)}${remove('saved', i, i + 1)}</span>`).join('')}
+        ${uploads.map(({ file }, i) => `<span class="cost-receipt-file"><span class="cost-receipt-name">${escapeHtml(file.name.slice(0, 80))}</span>${remove('pending', i, paths.length + i + 1)}</span>`).join('')}
+        ${paths.length + uploads.length < TRIP_RECEIPT_LIMIT ? `
+            <button type="button" class="cost-receipt-add" onclick="this.nextElementSibling.click()">＋ 영수증 첨부</button>
+            <input type="file" hidden multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif,application/pdf,.pdf" onchange="selectTripReceipts(this, '${group}', ${index})">` : ''}
+    </div>`;
+}
+function selectTripReceipts(input, group, index) {
+    const files = Array.from(input.files || []);
+    input.value = '';
+    if (!files.length || costDraft?.saving) return;
+    const row = readCostForm()?.[group][index];
+    if (!row) return;
+    const uploads = row.receiptUploads || [];
+    if ((row.receipts?.length || 0) + uploads.length + files.length > TRIP_RECEIPT_LIMIT) {
+        showToast(`⚠️ 영수증은 항목별 최대 ${TRIP_RECEIPT_LIMIT}개까지 첨부할 수 있습니다.`);
+        return;
+    }
+    const selected = [];
+    for (const file of files) {
+        const pdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+        if (!pdf && !TRIP_RECEIPT_IMAGE.test(file.name)) {
+            showToast('⚠️ 영수증은 사진 또는 PDF 파일을 선택해 주세요.');
+            return;
+        }
+        const maxMB = pdf ? 5 : 20;
+        if (!file.size || file.size > maxMB * 1024 * 1024) {
+            showToast(`⚠️ ${pdf ? 'PDF' : '사진'} 파일은 ${maxMB}MB 이내로 첨부해 주세요.`);
+            return;
+        }
+        selected.push({ file, pdf });
+    }
+    row.receiptUploads = [...uploads, ...selected];
+    renderTripPage();
+}
+function removeTripReceipt(group, index, type, fileIndex) {
+    if (costDraft?.saving) return;
+    const row = readCostForm()?.[group][index];
+    if (!row) return;
+    row[type === 'saved' ? 'receipts' : 'receiptUploads'].splice(fileIndex, 1);
+    renderTripPage();
+}
+async function uploadTripReceipt(upload) {
+    if (upload.path) return;
+    let blob = upload.file;
+    if (upload.pdf) {
+        if (await blob.slice(0, 5).text() !== '%PDF-') throw new Error('PDF 형식이 유효하지 않습니다.');
+    } else {
+        blob = await compressImageToBlob(blob, 2400, 0.9, '#fff');
+    }
+    const path = `${TRIP_RECEIPT_DIR}/${crypto.randomUUID()}.${upload.pdf ? 'pdf' : 'jpg'}`;
+    const { error } = await window._supabase.storage.from(TRIP_RECEIPT_BUCKET).upload(path, blob, {
+        contentType: upload.pdf ? 'application/pdf' : 'image/jpeg', upsert: false
+    });
+    if (error) throw error;
+    upload.path = path;
+}
 function costEditRow(c, i, cur) {
     const opt = costOpt;
     return `
@@ -479,6 +560,7 @@ function costEditRow(c, i, cur) {
                 <select class="cost-unit">${opt(COST_UNITS, c.unit)}</select>
                 <select class="cost-status">${opt(COST_STATUS, c.status)}</select>
             </div>
+            ${tripReceiptEditorHtml(c, 'items', i)}
         </div>`;
 }
 function costAmtTidy(el) { const n = costNum(el.value); el.value = n ? formatNumber(n) : ''; }
@@ -491,6 +573,7 @@ function costHtml(trip) {
         return `
         <div class="trip-day editing" id="tripCostCard">
             <div class="trip-day-head">💰 여행 경비</div>
+            <fieldset class="cost-form"${d.saving ? ' disabled' : ''}>
             <div class="cost-head">
                 <label class="cost-head-item">인원 <input type="number" id="costPeople" class="cost-num" min="1" max="20" inputmode="numeric" value="${d.people}"> 명</label>
                 <label class="cost-head-item">현지 통화 <select id="costCur" onchange="costCurChanged()">${costOpt({ '': '원화만', ...Object.fromEntries(Object.entries(FX_CURS).map(([k, v]) => [k, `${v.name}(${k})`])) }, d.cur)}</select></label>
@@ -504,12 +587,16 @@ function costHtml(trip) {
             <div class="trip-hint"><b>1인</b>은 1인 금액, <b>전체</b>는 총액을 입력하면 인원수로 나눕니다.</div>
             ${d.fees.length ? `
             <div class="trip-sub">일정에서 불러온 그린피</div>
-            <div id="costFeeRows">${d.fees.map(c => `
-                <div class="cost-edit cost-edit-line">
-                    <span class="cost-main"><span class="cost-name">${escapeHtml(c.title)}</span><span class="cost-detail">${amtText(c.amt, c.cur)} · 1인</span></span>
-                    <select class="cost-status" data-date="${c.date}" aria-label="${escapeHtml(c.title)} 그린피 결제 상태">${costOpt(COST_STATUS, c.status)}</select>
+            <div id="costFeeRows">${d.fees.map((c, i) => `
+                <div class="cost-edit">
+                    <div class="cost-edit-line">
+                        <span class="cost-main"><span class="cost-name">${escapeHtml(c.title)}</span><span class="cost-detail">${c.receiptsOnly ? '경비 항목에 합산됨' : `${amtText(c.amt, c.cur)} · 1인`}</span></span>
+                        ${c.receiptsOnly ? '' : `<select class="cost-status" data-date="${c.date}" aria-label="${escapeHtml(c.title)} 그린피 결제 상태">${costOpt(COST_STATUS, c.status)}</select>`}
+                    </div>
+                    ${tripReceiptEditorHtml(c, 'fees', i)}
                 </div>`).join('')}</div>
             <div class="trip-hint">금액과 통화는 일자별 일정에서 수정합니다.</div>` : ''}
+            <div class="trip-hint cost-receipt-hint">저장한 영수증은 여행 공유 링크에서도 열 수 있습니다.</div>
             ${exchangeCurrencies.length ? `
             <div class="trip-sub">사전 환전 금액 <small class="trip-sub-note">일행 전체 기준</small></div>
             ${exchangeCurrencies.map(cur => `<label class="trip-field row"><span>${FX_CURS[cur].name}</span><input class="cost-exchanged" data-cur="${cur}" type="text" maxlength="18" inputmode="decimal" autocomplete="off" aria-label="사전 환전 금액 ${cur}" placeholder="준비한 금액" value="${escapeHtml(d.exchangeInputs[cur] || '')}"></label>`).join('')}` : ''}
@@ -520,8 +607,9 @@ function costHtml(trip) {
             <div class="trip-hint">동반자는 <b>결제 완료</b> 항목의 1인 금액을 총무에게 송금합니다. 앱 데이터는 주소를 아는 사람이 열람할 수 있으므로 계좌 정보는 필요한 만큼만 입력합니다.</div>
             <div class="trip-actions">
                 <button type="button" class="trip-btn ghost" onclick="cancelTripEdit()">취소</button>
-                <button type="button" class="trip-btn primary" onclick="saveTripCosts()">저장</button>
+                <button type="button" class="trip-btn primary" id="tripCostSave" onclick="saveTripCosts()">${d.saving ? '저장 중…' : '저장'}</button>
             </div>
+            </fieldset>
         </div>`;
     }
     const s = costSummary(trip);
@@ -537,10 +625,12 @@ function costHtml(trip) {
     const rows = s.items.map(c => {
         const share = costShare(c, s.people);
         const detail = c.date ? '일정 연동 · 1인' : c.unit === 'total' ? `전체 ${amtText(c.amt, c.cur)} ÷ ${s.people}명` : '';
+        const receipts = costItemReceipts(c);
         return `
             <div class="cost-row">
                 <span class="cost-cat-tag">${COST_CATS[c.cat]}</span>
-                <span class="cost-main"><span class="cost-name">${c.title ? escapeHtml(c.title) : COST_CATS[c.cat]}</span>${detail ? `<span class="cost-detail">${detail}</span>` : ''}</span>
+                <span class="cost-main"><span class="cost-name">${c.title ? escapeHtml(c.title) : COST_CATS[c.cat]}</span>${detail ? `<span class="cost-detail">${detail}</span>` : ''}
+                    ${receipts.length ? `<span class="cost-receipts">${receipts.map((path, i) => tripReceiptLinkHtml(path, receipts.length === 1 ? '영수증 보기' : `영수증 ${i + 1} 보기`)).join('')}</span>` : ''}</span>
                 <span class="cost-right"><b>${moneyText({ [c.cur]: share })}</b><span class="cost-badge ${c.status}">${COST_STATUS[c.status]}</span></span>
             </div>`;
     }).join('');
@@ -572,9 +662,10 @@ function editTripCosts() {
     const trip = findTrip(tripOpenId);
     if (!trip) return;
     const items = tripCosts(trip);
-    const fees = costSummary(trip).items.filter(c => c.date).map(c => ({ ...c, initialStatus: c.status }));
+    const fees = costFeeDraftRows(trip);
     const initialExchange = tripPreExchange(trip);
     costDraft = {
+        tripId: trip.id, initialCosts: JSON.stringify(items),
         people: tripPeople(trip), cur: tripCur(trip), fx: tripFx(trip), payer: golfers.includes(trip.payer) ? trip.payer : '',
         bank: typeof trip.bank === 'string' ? trip.bank : '', account: typeof trip.account === 'string' ? trip.account : '',
         items: items.length || fees.length ? items : [{ id: '', cat: 'air', title: '', amt: 0, cur: 'KRW', unit: 'person', status: 'paid' }],
@@ -585,6 +676,12 @@ function editTripCosts() {
     renderTripPage();
     const card = document.getElementById('tripCostCard');
     if (card) card.scrollIntoView({ block: 'start' });
+}
+function costFeeDraftRows(trip) {
+    return costSummary(trip).items.filter(c => c.date || c.linkedReceipts?.length).map(c => {
+        const receipts = c.date ? c.receipts : c.linkedReceipts;
+        return { ...c, date: c.date || c.matchedDate, receipts, receiptsOnly: !c.date, initialReceipts: receipts.join(), initialStatus: c.status };
+    });
 }
 // 화면의 칸을 사본으로 읽어 온다 — 줄을 더하거나 뺄 때·저장할 때 같은 길을 쓴다.
 function readCostForm() {
@@ -600,7 +697,7 @@ function readCostForm() {
         const q = s => el.querySelector(s).value;
         const prev = costDraft.items[+el.dataset.i] || {};
         const curEl = el.querySelector('.cost-cur');
-        return { id: prev.id || '', cat: q('.cost-cat'), title: q('.cost-title').trim(), amt: costNum(q('.cost-amt')), cur: curEl ? curEl.value : 'KRW', unit: q('.cost-unit'), status: q('.cost-status') };
+        return { ...prev, id: prev.id || '', cat: q('.cost-cat'), title: q('.cost-title').trim(), amt: costNum(q('.cost-amt')), cur: curEl ? curEl.value : 'KRW', unit: q('.cost-unit'), status: q('.cost-status') };
     });
     for (const select of document.querySelectorAll('#costFeeRows select')) {
         const fee = costDraft.fees.find(c => c.date === select.dataset.date);
@@ -625,7 +722,8 @@ function addCostRow() {
 function removeCostRow(i) { const d = readCostForm(); if (!d) return; d.items.splice(i, 1); renderTripPage(); }
 // 현지 통화를 바꾸면 통화·환율 칸이 생기거나 사라지므로 다시 그린다(적던 값은 사본에 먼저 담는다).
 function costCurChanged() { const d = readCostForm(); if (!d) return; if (!d.cur) d.fx = 0; renderTripPage(); }
-function saveTripCosts() {
+async function saveTripCosts() {
+    if (costDraft?.saving) return;
     const d = readCostForm();
     if (!d) return;
     const exchangeChanges = [];
@@ -638,56 +736,109 @@ function saveTripCosts() {
         }
         if (amount !== (d.initialExchange[cur] || 0)) exchangeChanges.push([cur, amount]);
     }
-    const items = d.items.filter(c => c.title || c.amt).map((c, i) => ({
-        id: c.id || `c${Date.now().toString(36)}${i}`, cat: COST_CATS[c.cat] ? c.cat : 'etc', title: c.title, amt: c.amt,
-        cur: d.cur && c.cur === 'F' ? d.cur : 'KRW', unit: COST_UNITS[c.unit] ? c.unit : 'person', status: COST_STATUS[c.status] ? c.status : 'paid'
-    }));
-    const trip = findTrip(tripOpenId);
-    const feeChanges = d.fees.filter(c => c.initialStatus !== c.status);
-    if (trip && feeChanges.length) {
-        const current = costSummary(trip).items;
-        if (feeChanges.some(fee => !current.some(c =>
-            c.date === fee.date && c.title === fee.title && c.amt === fee.amt && c.cur === fee.cur
-        ))) {
-            showToast('⚠️ 일정의 그린피가 변경됐습니다. 여행 경비를 다시 열어 주세요.');
-            return;
-        }
+    const rowHasReceipts = c => c.receipts?.length || c.receiptUploads?.length;
+    if (d.items.some(c => rowHasReceipts(c) && !c.title && !c.amt)) {
+        showToast('⚠️ 영수증을 첨부할 경비의 내역 또는 금액을 입력해 주세요.');
+        return;
     }
-    costDraft = null;
-    tripEditing = null;
-    if (!trip) { renderTripPage(); return; }
-    const oc = tripCur(trip), code = x => x === 'F' ? oc : x;
-    const before = JSON.stringify([tripCosts(trip).map(c => [c.id, c.cat, c.title, c.amt, code(c.cur), c.unit, c.status]), tripPeople(trip), oc, tripFx(trip), trip.payer || '', trip.bank || '', trip.account || '']);
-    const after = JSON.stringify([items.map(c => [c.id, c.cat, c.title, c.amt, c.cur, c.unit, c.status]), d.people, d.cur, d.cur ? d.fx : 0, d.payer, d.bank, d.account]);
-    // 비교는 내가 만든 배열끼리다(payload의 키 순서와 무관하다).
-    // 없앤 입금 표시(`paid`)가 남아 있으면 값이 같아도 한 번 저장해 걷어낸다.
-    if (before !== after || feeChanges.length || exchangeChanges.length || trip.paid !== undefined) editTrip(t => {
-        const set = (k, v, keep) => { if (keep) t[k] = v; else delete t[k]; };
-        set('costs', items, items.length);
-        set('people', d.people, d.people !== golfers.length);
-        // 기본 통화(일본=엔, 그 밖=원화만)와 같으면 안 적는다. '원화만'을 고르면 'KRW'로 적어 기본값을 누른다.
-        set('curr', d.cur || 'KRW', d.cur !== curDefault(t));
-        set('fx', d.fx, d.cur && d.fx > 0);
-        set('payer', d.payer, d.payer);
-        set('bank', d.bank, d.bank);
-        set('account', d.account, d.account);
-        if (exchangeChanges.length) {
-            const exchanged = tripPreExchange(t);
-            for (const [cur, amount] of exchangeChanges) {
-                if (amount) exchanged[cur] = amount;
-                else delete exchanged[cur];
-            }
-            set('preExchange', exchanged, Object.keys(exchanged).length);
+    const itemRows = d.items.filter(c => c.title || c.amt);
+    const feeChanges = d.fees.filter(c => c.initialStatus !== c.status || c.initialReceipts !== c.receipts.join() || c.receiptUploads?.length);
+    const currentTrip = () => {
+        const trip = findTrip(d.tripId);
+        if (costDraft !== d || tripEditing !== 'costs' || tripOpenId !== d.tripId) return null;
+        if (!trip || JSON.stringify(tripCosts(trip)) !== d.initialCosts) {
+            showToast('⚠️ 여행 경비가 변경됐습니다. 여행 경비를 다시 열어 주세요.');
+            return null;
         }
-        delete t.paid;
-        for (const fee of feeChanges) {
-            const day = t.days.find(day => day && day.date === fee.date);
-            if (!dayGreenFeeAmount(day)) continue;
-            if (fee.status === 'local') delete day.greenFeeStatus;
-            else day.greenFeeStatus = fee.status;
+        const currentFees = costFeeDraftRows(trip);
+        if (feeChanges.some(fee => !currentFees.some(c => c.date === fee.date && c.title === fee.title && c.amt === fee.amt
+            && c.cur === fee.cur && c.status === fee.initialStatus && c.initialReceipts === fee.initialReceipts))) {
+            showToast('⚠️ 일정의 그린피가 변경됐습니다. 여행 경비를 다시 열어 주세요.');
+            return null;
         }
-    }, '✅ 여행 경비를 저장했습니다.');
+        return trip;
+    };
+    if (!currentTrip()) return;
+    d.saving = true;
     renderTripPage();
+    try {
+        // 완료한 첨부는 초안에 경로를 남겨 연결 오류 뒤에도 중복 업로드하지 않는다.
+        for (const row of [...itemRows, ...feeChanges]) {
+            for (const upload of row.receiptUploads || []) await uploadTripReceipt(upload);
+        }
+        const trip = currentTrip();
+        if (!trip) return;
+        const receiptsOf = c => [...(c.receipts || []), ...(c.receiptUploads || []).map(u => u.path)];
+        const items = itemRows.map((c, i) => {
+            const receipts = receiptsOf(c);
+            return {
+                id: c.id || `c${Date.now().toString(36)}${i}`, cat: COST_CATS[c.cat] ? c.cat : 'etc', title: c.title, amt: c.amt,
+                cur: d.cur && c.cur === 'F' ? d.cur : 'KRW', unit: COST_UNITS[c.unit] ? c.unit : 'person', status: COST_STATUS[c.status] ? c.status : 'paid',
+                ...(receipts.length ? { receipts } : {})
+            };
+        });
+        const comparable = (c, cur) => [c.id, c.cat, c.title, c.amt, c.cur === 'F' ? cur : c.cur, c.unit, c.status, c.receipts || []];
+        const oc = tripCur(trip);
+        const before = JSON.stringify([tripCosts(trip).map(c => comparable(c, oc)), tripPeople(trip), oc, tripFx(trip), trip.payer || '', trip.bank || '', trip.account || '']);
+        const after = JSON.stringify([items.map(c => comparable(c, d.cur)), d.people, d.cur, d.cur ? d.fx : 0, d.payer, d.bank, d.account]);
+        // 없앤 입금 표시(`paid`)가 남아 있으면 값이 같아도 한 번 저장해 걷어낸다.
+        if (before !== after || feeChanges.length || exchangeChanges.length || trip.paid !== undefined) {
+            const previousTrip = structuredClone(trip);
+            const saved = editTrip(t => {
+                const set = (k, v, keep) => { if (keep) t[k] = v; else delete t[k]; };
+                set('costs', items, items.length);
+                set('people', d.people, d.people !== golfers.length);
+                set('curr', d.cur || 'KRW', d.cur !== curDefault(t));
+                set('fx', d.fx, d.cur && d.fx > 0);
+                set('payer', d.payer, d.payer);
+                set('bank', d.bank, d.bank);
+                set('account', d.account, d.account);
+                if (exchangeChanges.length) {
+                    const exchanged = tripPreExchange(t);
+                    for (const [cur, amount] of exchangeChanges) {
+                        if (amount) exchanged[cur] = amount;
+                        else delete exchanged[cur];
+                    }
+                    set('preExchange', exchanged, Object.keys(exchanged).length);
+                }
+                delete t.paid;
+                for (const fee of feeChanges) {
+                    const day = t.days.find(day => day && day.date === fee.date);
+                    if (fee.status !== fee.initialStatus) {
+                        if (fee.status === 'local') delete day.greenFeeStatus;
+                        else day.greenFeeStatus = fee.status;
+                    }
+                    const receipts = receiptsOf(fee);
+                    if (receipts.length) day.greenFeeReceipts = receipts;
+                    else delete day.greenFeeReceipts;
+                }
+            }, '', true);
+            const snapshot = JSON.stringify(trip);
+            const undo = historyStack.at(-1);
+            if (!(await saved)) {
+                // 연결 실패 중 실시간으로 들어온 다른 수정은 되돌리지 않는다.
+                const index = appData.trips?.indexOf(trip) ?? -1;
+                if (index >= 0 && JSON.stringify(trip) === snapshot) {
+                    appData.trips[index] = previousTrip;
+                    if (historyStack.at(-1) === undo) historyStack.pop();
+                    if (typeof updateNewInfoIndicators === 'function') updateNewInfoIndicators();
+                }
+                showToast('⚠️ 여행 경비를 저장하지 못했습니다. 저장을 다시 눌러 주세요.');
+                return;
+            }
+            showToast('✅ 여행 경비를 저장했습니다.');
+        }
+        if (costDraft === d && tripEditing === 'costs' && tripOpenId === d.tripId) {
+            costDraft = null;
+            tripEditing = null;
+        }
+    } catch (error) {
+        console.error('여행 영수증 업로드 실패:', error);
+        showToast('⚠️ 영수증을 첨부하지 못했습니다. 파일과 연결 상태를 확인해 주세요.');
+    } finally {
+        d.saving = false;
+        renderTripPage();
+    }
 }
 async function copyText(text) {
     try { await navigator.clipboard.writeText(text); return true; } catch (e) {}
@@ -1002,7 +1153,8 @@ function tripSharePayload(trip) {
             exchange,
             toSend: Object.keys(cost.byStatus.paid).length ? moneyText(cost.byStatus.paid, cost) : '',
             items: costs.map(c => ({
-                name: costLabel(c), amount: moneyText({ [c.cur]: costShare(c, cost.people) }), status: COST_STATUS[c.status]
+                name: costLabel(c), amount: moneyText({ [c.cur]: costShare(c, cost.people) }), status: COST_STATUS[c.status],
+                receipts: costItemReceipts(c)
             }))
         } : null,
         payer: typeof trip.payer === 'string' ? trip.payer : '',
@@ -1150,6 +1302,7 @@ function saveTripDay(date) {
             delete target.greenFee;
             delete target.greenFeeCur;
             delete target.greenFeeStatus;
+            delete target.greenFeeReceipts;
         }
         if (!target.fairway) delete target.fairway;
         if (!target.lunch) delete target.lunch;

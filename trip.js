@@ -407,15 +407,15 @@ function closeTripSheet() {
 }
 
 // 고치는 동안 들어온 남의 저장을 덮지 않게, 늘 지금 appData에서 다시 찾아 고친다.
-function editTrip(mutate, msg) {
+function editTrip(mutate, msg, waitForSave = false) {
     if (!findTrip(tripOpenId)) { showToast('⚠️ 해당 여행을 찾을 수 없습니다. 다시 열어 주세요.'); tripEditing = null; renderTripPage(); return false; }
     saveState();
     const t = findTrip(tripOpenId);
     if (mutate(t) === false) { historyStack.pop(); return false; }
-    syncToSupabase(appData);
+    const saved = syncToSupabase(appData);
     if (typeof updateNewInfoIndicators === 'function') updateNewInfoIndicators();
     if (msg) showToast(msg);
-    return true;
+    return waitForSave ? saved : true;
 }
 
 const dayFilled = d => !!(d && (d.course || d.tee || d.stay || d.memo || d.area || d.golf || d.greenFee || d.fairway || d.lunch || d.groups));

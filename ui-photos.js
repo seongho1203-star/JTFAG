@@ -52,7 +52,7 @@ async function runThumbQueue() {
 
 // 원본을 그대로 올리면 용량이 커서, 긴 변 기준 800px JPEG으로 줄여 올린다.
 // 판독용 스코어카드만 예외로 더 크고 선명하게(1600px/0.85) 올린다 — 숫자가 뭉개지면 못 읽는다.
-function compressImageToBlob(file, maxSize, quality) {
+function compressImageToBlob(file, maxSize, quality, background) {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onerror = () => reject(new Error("파일을 읽지 못했습니다."));
@@ -65,7 +65,12 @@ function compressImageToBlob(file, maxSize, quality) {
                 else { if (h > maxSize) { w *= maxSize / h; h = maxSize; } }
                 const canvas = document.createElement('canvas');
                 canvas.width = w; canvas.height = h;
-                canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                const ctx = canvas.getContext('2d');
+                if (background) {
+                    ctx.fillStyle = background;
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                }
+                ctx.drawImage(img, 0, 0, w, h);
                 canvas.toBlob(b => b ? resolve(b) : reject(new Error("압축에 실패했습니다.")), 'image/jpeg', quality || 0.6);
             };
             img.src = e.target.result;
