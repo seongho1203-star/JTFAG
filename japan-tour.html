@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#f5f6f4">
+<meta property="og:title" content="일본 벚꽃 골프투어">
+<meta property="og:description" content="일정 · 조편성 · 이벤트 · 대회 결과">
+<title>일본 벚꽃 골프투어</title>
+<link rel="stylesheet" href="japan-tour.css">
+<script src="japan-tour.js" defer></script>
+</head>
+<body>
+<header class="site-header">
+  <div><strong>JTFAG</strong><span>일본 골프투어</span></div>
+  <button id="profile" class="quiet" type="button" hidden></button>
+</header>
+<main>
+  <section class="hero" aria-labelledby="headline">
+    <h1 id="headline">일본 벚꽃 골프투어</h1>
+    <p id="subtitle">2027. 3. 29. ~ 4. 1.</p>
+    <p id="status" role="status" aria-live="polite">투어 정보를 불러오는 중입니다.</p>
+  </section>
+  <section id="join" class="card" hidden>
+    <h2>일본 여행에 참여하시겠습니까?</h2>
+    <form id="join-form">
+      <label>이름<select id="player" required></select></label>
+      <button class="primary">참여하기</button>
+    </form>
+  </section>
+  <nav id="tabs" aria-label="여행 메뉴" hidden>
+    <button type="button" data-view="schedule" aria-pressed="true">일정</button>
+    <button type="button" data-view="competition" aria-pressed="false">대회</button>
+    <button type="button" data-view="settlement" aria-pressed="false">정산</button>
+    <button type="button" data-view="owner" aria-pressed="false" hidden>운영</button>
+  </nav>
+  <div id="view"></div>
+</main>
+</body>
+</html>
