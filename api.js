@@ -618,6 +618,9 @@ async function flushSupabaseSaves() {
                     else if (Array.isArray(latest.trips)) next.trips = latest.trips;
                     else if (typeof TRIP_SEED !== 'undefined') next.trips = [TRIP_SEED];
                     else delete next.trips;
+                    // 입금 장부는 전용 저장에서만 바꾼다. 공유 여행 응답에도 싣지 않는다.
+                    if (latest.tripDeposits) next.tripDeposits = latest.tripDeposits;
+                    else delete next.tripDeposits;
                     return next;
                 });
                 saved = true;

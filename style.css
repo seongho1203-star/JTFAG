@@ -2672,3 +2672,24 @@ img.jtfag-rank { aspect-ratio: 1; object-fit: contain; object-position: center; 
 .ec-reduced .ec-wing, .ec-reduced .ec-progress i { animation:none; transform:none; }
 .ec-reduced .ec-particles, .ec-reduced .ec-shock, .ec-reduced .ec-flash { display:none; }
 @media (prefers-reduced-motion:reduce) { .eagle-coronation { transition:none; } .eagle-coronation *, .eagle-coronation *::before, .eagle-coronation *::after { animation-duration:.001ms !important; animation-iteration-count:1 !important; } }
+
+/* 여행 입금 장부 */
+.deposit-list { display:grid; gap:8px; margin-top:8px; }
+.deposit-person { min-width:0; border:1px solid var(--line); border-radius:12px; padding:10px; background:#fff; }
+.deposit-person-head, .deposit-actions { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.deposit-person-head strong { min-width:0; overflow-wrap:anywhere; font-size:.92rem; }
+.deposit-actions { justify-content:flex-end; margin-top:4px; }
+.deposit-amounts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:6px 0 0; }
+.deposit-amounts dt { color:var(--text-muted,#64748b); font-size:.76rem; }
+.deposit-amounts dd { margin:0; font-size:.92rem; font-weight:800; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.deposit-summary { grid-template-columns:repeat(3,minmax(0,1fr)); padding:9px; border-radius:9px; background:#edf4ff; }
+.deposit-history { margin-top:6px; padding-top:6px; border-top:1px solid var(--line); font-size:.8rem; }
+.deposit-history summary { cursor:pointer; }
+.deposit-history ul { list-style:none; padding:0; margin:6px 0; }
+.deposit-history li { display:flex; align-items:baseline; justify-content:space-between; gap:8px; padding:3px 0; }
+.deposit-history li small { display:block; color:var(--text-muted,#64748b); overflow-wrap:anywhere; }
+.deposit-history li b { white-space:nowrap; }
+.deposit-setup-row { display:flex; align-items:center; gap:6px; }
+.deposit-setup-row .trip-field { flex:1; min-width:0; }
+.deposit-form { margin-top:8px; }
+.deposit-form .trip-field { margin-top:4px; }

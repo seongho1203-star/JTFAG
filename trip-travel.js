@@ -1196,7 +1196,7 @@ function renderTripPage() {
         </div>`;
 
     setTripBody(body, tripChipsHtml() + tripHeroHtml(trip, days, today) + tripShareActionHtml(trip) + tripTilesHtml(trip)
-        + tripLineHtml(trip, days, today, openDate) + travelHtml(trip) + costHtml(trip) + packHtml(trip) + memo);
+        + tripLineHtml(trip, days, today, openDate) + travelHtml(trip) + costHtml(trip) + tripDepositsHtml(trip) + packHtml(trip) + memo);
     days.forEach(d => { if (d.date === openDate && d.date >= today && d.course) loadTripWeather(d); });
     if (tripKind(trip) === 'japan' && document.getElementById('appContainer')?.dataset.page === 'trip') loadTripGoraRatings(days);
 }
