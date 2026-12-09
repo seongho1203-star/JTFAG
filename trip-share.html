@@ -35,6 +35,17 @@ h2{font-size:19px;letter-spacing:-.02em;margin:0 0 13px}
 .cost-amount{font-weight:650;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .cost-receipts{display:flex;flex-wrap:wrap;gap:4px 6px;margin-top:4px}
 .cost-receipt{display:inline-flex;align-items:center;min-height:34px;padding:0 9px;border-radius:8px;background:var(--pale);color:var(--blue);font-size:13px;font-weight:750;text-decoration:none;white-space:nowrap}
+.deposit-lead{margin:0 0 9px;font-size:14px;color:var(--muted)}
+.deposit-amounts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:0}
+.deposit-amounts dt{font-size:12px;color:var(--muted)}
+.deposit-amounts dd{margin:2px 0 0;font-size:14px;font-weight:750;font-variant-numeric:tabular-nums}
+.deposit-overview{padding:9px;border-radius:9px;background:var(--pale)}
+.deposit-person{padding:8px 0;border-top:1px solid var(--line)}
+.deposit-people{margin-top:10px}
+.deposit-name{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:4px}
+.deposit-status{font-size:12px;font-weight:750;white-space:nowrap;color:var(--blue)}
+.deposit-status.pending{color:#a05213}
+.deposit-adjustment{margin:5px 0 0;color:var(--muted);font-size:12px}
 .exchange-focus{padding:12px 14px;border:1px solid var(--line);border-radius:13px;background:var(--pale)}
 .exchange-label{margin-bottom:2px;font-size:13px;font-weight:800;color:var(--blue)}
 .exchange-amount{display:block;color:var(--blue);font-size:26px;line-height:1.25;font-weight:850;font-variant-numeric:tabular-nums}
@@ -135,17 +146,51 @@ window.formatNumber = function(n){return Number(n).toLocaleString('ko-KR');};
   async function loadCurrentTrip(){
     var p=new URLSearchParams(location.search),idx=p.get('i'),id=p.get('t');
     if(!/^(0|[1-9]\d{0,2})$/.test(idx||'')||!/^[\w-]{1,40}$/.test(id||''))throw new Error('invalid link');
-    // PostgREST의 JSON 경로 선택으로 이 여행 한 건만 받는다. 다른 리그 자료는 응답에 넣지 않는다.
+    // 해당 여행과 공유용으로 계산해 둔 입금 요약만 읽는다.
     var url=new URL(SUPABASE_URL+'/rest/v1/jtfag_league');
     url.searchParams.set('id','eq.1');
-    url.searchParams.set('select','shared_trip:payload->trips->'+idx);
+    url.searchParams.set('select','shared_trip:payload->trips->'+idx+',deposit_share:payload->tripDepositShares->'+id);
     var res=await fetch(url,{headers:{apikey:SUPABASE_ANON_KEY,Authorization:'Bearer '+SUPABASE_ANON_KEY},cache:'no-store'});
     if(!res.ok)throw new Error('fetch failed');
     var rows=await res.json(),trip=rows[0]&&rows[0].shared_trip;
     if(!trip||trip.id!==id)throw new Error('trip missing');
-    return trip;
+    return {trip, deposits:rows[0].deposit_share};
   }
-  function render(d,sourceDays){
+  function depositCard(deposits){
+    if(!Array.isArray(deposits?.members)||!deposits.members.length)return null;
+    var box=card("여행 입금 현황"),members=deposits.members;
+    function won(n){return formatNumber(n)+"원";}
+    function amounts(received,due,extra){
+      var list=node("dl","deposit-amounts");
+      [["누적 입금",received],["미입금",due],["선입금 잔액",extra]].forEach(function(pair){
+        var group=node("div","");
+        group.append(node("dt","",pair[0]),node("dd","",won(pair[1])));
+        list.appendChild(group);
+      });
+      return list;
+    }
+    function sum(key){return members.reduce(function(total,m){return total+m[key];},0);}
+    var completed=members.filter(function(m){return !m.due;}).length;
+    box.appendChild(node("p","deposit-lead","1인 기본 분담금 "+won(deposits.target)+" · "+members.length+"명 중 "+completed+"명 납부 완료"));
+    var overview=amounts(sum("received"),sum("due"),sum("extra"));
+    overview.classList.add("deposit-overview");
+    box.appendChild(overview);
+    var people=node("div","deposit-people");
+    members.forEach(function(m){
+      var item=node("article","deposit-person"),heading=node("div","deposit-name");
+      var state=m.due?(m.received?"일부 입금":"미입금"):"납부 완료";
+      heading.append(node("strong","",m.name),node("span","deposit-status"+(m.due?" pending":""),state));
+      item.append(heading,amounts(m.received,m.due,m.extra));
+      var adjustments=[];
+      if(m.used)adjustments.push("경비 차감 "+won(m.used));
+      if(m.refunded)adjustments.push("환급 "+won(m.refunded));
+      if(adjustments.length)item.appendChild(node("p","deposit-adjustment",adjustments.join(" · ")));
+      people.appendChild(item);
+    });
+    box.appendChild(people);
+    return box;
+  }
+  function render(d,sourceDays,deposits){
     document.title=(d.title||"여행")+" · 공유 일정";
     var days=Array.isArray(d.days)?d.days:[];
     var rounds=days.filter(function(x){return x.golf&&x.course;}).length;
@@ -201,9 +246,11 @@ window.formatNumber = function(n){return Number(n).toLocaleString('ko-KR');};
     if(d.budget&&d.budget.exchange){
       content.appendChild(exchangeCard(d.budget.exchange));
     }
+    var depositStatus=depositCard(deposits);
+    if(depositStatus)content.appendChild(depositStatus);
     if((d.budget&&d.budget.toSend)||d.payer||d.account){
       var pay=card("💳 송금 안내");
-      if(d.budget&&d.budget.toSend)row(pay,"1인 입금액",d.budget.toSend,"(결제 완료 항목)");
+      if(d.budget&&d.budget.toSend)row(pay,depositStatus?"결제 완료 경비 1인분":"1인 입금액",d.budget.toSend,"(결제 완료 항목)");
       row(pay,"총무",d.payer);
       row(pay,"입금 계좌",d.account);
       if(d.account){
@@ -279,10 +326,11 @@ window.formatNumber = function(n){return Number(n).toLocaleString('ko-KR');};
   }
   try{
     var current=!!location.search;
-    var trip=current?await loadCurrentTrip():null;
+    var shared=current?await loadCurrentTrip():null;
+    var trip=shared?.trip||null;
     var data=trip?tripSharePayload(trip):unpack();
     if(!data||(data.v!==1&&data.v!==2))throw new Error("missing");
-    render(data,new Map((trip?tripDays(trip):[]).map(function(day){return [day.date,day];})));
+    render(data,new Map((trip?tripDays(trip):[]).map(function(day){return [day.date,day];})),shared?.deposits);
     if(current)document.querySelector('.footer').textContent='이 페이지를 열면 최신 여행 일정이 표시됩니다.';
   }
   catch(e){

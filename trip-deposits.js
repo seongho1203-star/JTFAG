@@ -32,6 +32,13 @@ function tripDepositNewMember(name = '') {
     return { id: crypto.randomUUID(), name, entries: [] };
 }
 
+function tripDepositShareSnapshot(ledger) {
+    return {
+        target: ledger.target,
+        members: ledger.members.map(m => ({ name: m.name, ...tripDepositTotals(m, ledger.target) }))
+    };
+}
+
 function tripDepositsHtml(trip) {
     if (!tripDepositManager(trip)) return '';
     const ledger = tripDepositLedger(trip.id);
@@ -62,6 +69,7 @@ function tripDepositsHtml(trip) {
         <div class="trip-day-head">여행 입금 장부</div>
         ${ledger ? `
           <div class="trip-hint">입금 대상 ${rows.length}명 · 1인 기본 분담금 ${tripDepositWon(ledger.target)}</div>
+          <div class="trip-hint">여행 공유 링크에서 이름과 입금 현황을 볼 수 있습니다.</div>
           <dl class="deposit-amounts deposit-summary">
             <div><dt>누적 입금</dt><dd>${tripDepositWon(sum('received'))}</dd></div>
             <div><dt>미입금 합계</dt><dd>${tripDepositWon(sum('due'))}</dd></div>
@@ -209,11 +217,17 @@ async function writeTripDeposits(id, buttonId, update, success) {
         const saved = await updateLeaguePayload(latest => {
             if (!Array.isArray(latest.trips) || !latest.trips.some(t => t?.id === id)) return null;
             const ledger = update(tripDepositLedger(id, latest));
-            return ledger ? { ...latest, tripDeposits: { ...latest.tripDeposits, [id]: ledger } } : null;
+            if (!ledger) return null;
+            return {
+                ...latest,
+                tripDeposits: { ...latest.tripDeposits, [id]: ledger },
+                tripDepositShares: { ...latest.tripDepositShares, [id]: tripDepositShareSnapshot(ledger) }
+            };
         });
         if (!saved) { showToast('장부가 변경됐거나 선입금 잔액이 부족합니다. 입력 내용을 확인해 주세요.'); return; }
         leagueReadVersion++;
         appData.tripDeposits = saved.tripDeposits;
+        appData.tripDepositShares = saved.tripDepositShares;
         showToast(success);
         if (tripOpenId === id && tripEditing === mode && mode?.startsWith('deposit-')) cancelTripEdit();
         else if (!tripEditing) renderTripPage();
