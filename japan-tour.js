@@ -4,16 +4,18 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 const $ = id => document.getElementById(id);
 const url = new URL(location.href);
 const fragment = new URLSearchParams(url.hash.slice(1));
-const joinKey = fragment.get('join') || '';
-const ownerStorage = 'japan-tour-owner:' + joinKey;
-let ownerKey = fragment.get('owner') || sessionStorage.getItem(ownerStorage);
-if (fragment.has('owner')) {
-    fragment.delete('owner');
-    url.hash = fragment.toString();
+const ownerMode = url.searchParams.get('mode') === 'manage' || fragment.has('owner');
+const ownerStorage = 'japan-tour-management';
+const incomingOwner = fragment.has('owner') ? { join: fragment.get('join'), owner: fragment.get('owner') } : null;
+if (ownerMode) {
+    // A home screen shortcut needs a stable entry URL independent of the browser's sign-in state.
+    url.searchParams.set('mode', 'manage');
+    url.hash = '';
     history.replaceState(null, '', url);
-    // Revoke failed credentials without leaving them in the address bar.
-    sessionStorage.removeItem(ownerStorage);
+    document.title = '일본 골프투어 운영';
 }
+let joinKey = ownerMode ? '' : fragment.get('join') || '';
+let ownerKey;
 const playerStorage = 'japan-tour-player:' + joinKey;
 let player = Number(localStorage.getItem(playerStorage));
 let board, admin, view = 'schedule';
@@ -52,10 +54,17 @@ function status(text = '', error = false) {
 }
 
 function render() {
+    if (ownerMode && !admin) {
+        $('owner-login').hidden = false;
+        $('join').hidden = $('tabs').hidden = $('profile').hidden = true;
+        $('view').innerHTML = '';
+        return;
+    }
+    $('owner-login').hidden = true;
     const entered = player > 0 && player <= board.roster.length;
     $('join').hidden = entered;
     $('tabs').hidden = !entered;
-    $('profile').hidden = !entered;
+    $('profile').hidden = !entered || ownerMode;
     $('profile').textContent = entered ? board.roster[player - 1] + ' 변경' : '';
     $('tabs').querySelector('[data-view=owner]').hidden = !admin;
     if (!entered) {
@@ -187,7 +196,7 @@ function manage() {
     const { days, rounds, drafts, handicaps, settlement: s, awards, lockPrediction } = admin.content;
     const num = (name, value, high) => input(name, value, 'type="number" min="0" max="' + high + '" inputmode="numeric"');
     return card(title('운영 · 신성호') + '<div class="row stack"><button type="button" data-action="copy-link">참가 링크 복사</button>' +
-        '<button type="button" data-action="logout">운영 종료</button></div>') +
+        '<button type="button" data-action="logout">운영 로그아웃</button></div>') +
         '<details><summary>일정 수정</summary><form data-form="schedule">' + days.map((d, i) =>
             '<h3>' + escape(d.dateLabel) + '</h3><div class="row">' +
             label('골프장', input('course' + i, d.course, 'maxlength="120"')) +
@@ -322,17 +331,18 @@ $('tabs').addEventListener('click', e => {
 $('view').addEventListener('click', async e => {
     const action = e.target.closest('[data-action]')?.dataset.action;
     if (action === 'copy-link') {
+        const shared = new URL(location.pathname, location.origin);
+        shared.hash = new URLSearchParams({ join: joinKey }).toString();
         try {
-            await navigator.clipboard.writeText(url.href);
+            await navigator.clipboard.writeText(shared.href);
             status('참가 링크를 복사했습니다.');
         } catch {
-            status('운영진 권한이 제거된 현재 주소를 복사해 주세요.', true);
+            status('링크 복사 권한을 확인한 후 다시 눌러 주세요.', true);
         }
     }
     if (action === 'logout') {
-        sessionStorage.removeItem(ownerStorage);
+        localStorage.removeItem(ownerStorage);
         admin = ownerKey = null;
-        view = 'schedule';
         status('운영 세션을 종료했습니다.');
         render();
     }
@@ -396,29 +406,70 @@ $('view').addEventListener('submit', async e => {
     }
 });
 
-async function start() {
-    if (!/^[a-f0-9]{48}$/.test(joinKey)) {
-        status('단톡방에 공유된 일본 골프투어 참가 링크를 열어 주세요.', true);
-        return;
-    }
+async function signInOwner(credentials) {
+    if (!/^[a-f0-9]{48}$/.test(credentials?.join || '') || !/^[a-f0-9]{64}$/.test(credentials?.owner || '')) return false;
+    joinKey = credentials.join;
+    const verified = await rpc('manage', { p_owner: credentials.owner });
+    if (!verified) return false;
     await refresh();
-    if (ownerKey) {
-        admin = await rpc('manage', { p_owner: ownerKey });
-        if (admin) {
-            sessionStorage.setItem(ownerStorage, ownerKey);
-            player = board.roster.indexOf('신성호') + 1;
-            view = 'owner';
-        } else {
-            ownerKey = null;
-            sessionStorage.removeItem(ownerStorage);
+    admin = verified;
+    ownerKey = credentials.owner;
+    player = board.roster.indexOf('신성호') + 1;
+    view = 'owner';
+    localStorage.setItem(ownerStorage, JSON.stringify(credentials));
+    return true;
+}
+
+$('owner-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const button = form.querySelector('button');
+    button.disabled = true;
+    try {
+        let candidate;
+        try { candidate = new URL(form.elements.link.value.trim()); } catch { /* show the same input error */ }
+        const params = new URLSearchParams(candidate?.hash.slice(1));
+        if (candidate?.origin !== location.origin || candidate?.pathname !== location.pathname ||
+            !await signInOwner({ join: params.get('join'), owner: params.get('owner') })) {
+            status('성호님 전용 운영 링크 전체를 붙여넣어 주세요.', true);
+            return;
         }
+        form.reset();
+        status();
+        render();
+    } catch (err) {
+        status(err.message, true);
+    } finally {
+        button.disabled = false;
+    }
+});
+
+async function start() {
+    if (ownerMode) {
+        let saved;
+        try { saved = JSON.parse(localStorage.getItem(ownerStorage)); } catch { localStorage.removeItem(ownerStorage); }
+        if ((incomingOwner || saved) && !await signInOwner(incomingOwner || saved)) {
+            localStorage.removeItem(ownerStorage);
+            status('운영 링크를 확인해 주세요.', true);
+            render();
+            return;
+        }
+    } else {
+        if (!/^[a-f0-9]{48}$/.test(joinKey)) {
+            status('단톡방에 공유된 일본 골프투어 참가 링크를 열어 주세요.', true);
+            return;
+        }
+        await refresh();
     }
     status();
     render();
     const refreshVisible = () => {
-        if (document.visibilityState === 'visible' && view !== 'owner') refresh().catch(() => {});
+        if (board && document.visibilityState === 'visible' && view !== 'owner' && (!ownerMode || admin)) refresh().catch(() => {});
     };
     document.addEventListener('visibilitychange', refreshVisible);
     setInterval(refreshVisible, 30000);
 }
-start().catch(err => status(err.message, true));
+start().catch(err => {
+    status(err.message, true);
+    if (ownerMode) render();
+});

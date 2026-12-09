@@ -10,7 +10,7 @@
 <meta property="og:description" content="일정 · 조편성 · 이벤트 · 대회 결과">
 <title>일본 벚꽃 골프투어</title>
 <link rel="stylesheet" href="japan-tour.css">
-<script src="japan-tour.js" defer></script>
+<script src="japan-tour.js?v=2" defer></script>
 </head>
 <body>
 <header class="site-header">
@@ -28,6 +28,16 @@
     <form id="join-form">
       <label>이름<select id="player" required></select></label>
       <button class="primary">참여하기</button>
+    </form>
+  </section>
+  <section id="owner-login" class="card" hidden>
+    <h2>운영자 인증</h2>
+    <p class="muted">성호님 전용 운영 링크 전체를 붙여넣으세요. 인증 후에는 이 홈 화면 아이콘으로 바로 운영 화면을 열 수 있습니다.</p>
+    <form id="owner-form">
+      <label>전용 운영 링크
+        <input name="link" type="password" required autocomplete="off" autocapitalize="off" spellcheck="false">
+      </label>
+      <button class="primary">운영 화면 열기</button>
     </form>
   </section>
   <nav id="tabs" aria-label="여행 메뉴" hidden>
