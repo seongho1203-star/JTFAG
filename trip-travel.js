@@ -1195,8 +1195,9 @@ function renderTripPage() {
             <div class="trip-actions light"><button type="button" class="trip-link" onclick="editTripMemo()">입력</button></div>
         </div>`;
 
+    const deposits = typeof tripDepositsHtml === 'function' ? tripDepositsHtml(trip) : '';
     setTripBody(body, tripChipsHtml() + tripHeroHtml(trip, days, today) + tripShareActionHtml(trip) + tripTilesHtml(trip)
-        + tripLineHtml(trip, days, today, openDate) + travelHtml(trip) + costHtml(trip) + tripDepositsHtml(trip) + packHtml(trip) + memo);
+        + tripLineHtml(trip, days, today, openDate) + travelHtml(trip) + costHtml(trip) + deposits + packHtml(trip) + memo);
     days.forEach(d => { if (d.date === openDate && d.date >= today && d.course) loadTripWeather(d); });
     if (tripKind(trip) === 'japan' && document.getElementById('appContainer')?.dataset.page === 'trip') loadTripGoraRatings(days);
 }
