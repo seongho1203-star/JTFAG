@@ -28,6 +28,8 @@ const number = value => value.toLocaleString('ko-KR', { maximumFractionDigits: 2
 const title = value => '<h2>' + escape(value) + '</h2>';
 const card = inner => '<section class="card">' + inner + '</section>';
 const line = (value, cls = 'muted') => value ? '<p class="' + cls + '">' + escape(value) + '</p>' : '';
+const detailRow = (name, value) => value ? '<div class="detail-row"><dt>' + name + '</dt><dd class="pre">' +
+    escape(value) + '</dd></div>' : '';
 const label = (value, input) => '<label>' + value + input + '</label>';
 const input = (name, value, attrs = '') =>
     '<input name="' + name + '" value="' + escape(value) + '" ' + attrs + '>';
@@ -54,6 +56,12 @@ function status(text = '', error = false) {
 }
 
 function render() {
+    const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date());
+    const daysLeft = (Date.parse($('departure').dateTime) - Date.parse(today)) / 86400000;
+    $('countdown').textContent = daysLeft > 0 ? 'D-' + daysLeft : today <= $('return-date').dateTime ? '여행 중' : '여행 종료';
+    $('countdown').setAttribute('aria-label', daysLeft > 0 ? '출발까지 ' + daysLeft + '일' : $('countdown').textContent);
+    $('tour-meta').hidden = !board;
+    if (board) $('tour-meta').textContent = board.content.days.length + '일 일정 · ' + board.roster.length + '명 참가';
     if (ownerMode && !admin) {
         $('owner-login').hidden = false;
         $('join').hidden = $('tabs').hidden = $('profile').hidden = true;
@@ -68,24 +76,38 @@ function render() {
     $('profile').textContent = entered ? board.roster[player - 1] + ' 변경' : '';
     $('tabs').querySelector('[data-view=owner]').hidden = !admin;
     if (!entered) {
-        $('player').innerHTML = '<option value="">이름을 선택하세요</option>' +
-            board.roster.map((name, i) => '<option value="' + (i + 1) + '">' + escape(name) + '</option>').join('');
+        const selected = $('player').querySelector(':checked')?.value;
+        $('player').innerHTML = board.roster.map((name, i) =>
+            '<label><input type="radio" name="player" value="' + (i + 1) + '" required' +
+            (String(i + 1) === selected ? ' checked' : '') + '><span>' + escape(name) + '</span></label>'
+        ).join('');
         $('view').innerHTML = '';
         return;
     }
     $('tabs').querySelectorAll('[data-view]').forEach(button =>
         button.setAttribute('aria-pressed', String(button.dataset.view === view)));
-    $('view').innerHTML = ({
+    const panel = $('view');
+    const scheduleState = Array.from(panel.querySelectorAll('.day-item'), el => el.open);
+    panel.innerHTML = ({
         schedule, competition, settlement, owner: admin ? manage : schedule
     })[view]();
+    if (scheduleState.length) {
+        panel.querySelectorAll('.day-item').forEach((el, i) => { el.open = scheduleState[i]; });
+    }
 }
 
 function schedule() {
-    return board.content.days.map((d, i) => card(
-        line((i + 1) + '일차 · ' + d.dateLabel, 'day') +
-        title(d.course || '골프장 미정') +
-        line(d.tee && '티오프 ' + d.tee) + line(d.groups, 'pre') + line(d.memo, 'muted pre')
-    )).join('');
+    const days = board.content.days.map((d, i) => {
+        const body = detailRow('조편성', d.groups) + detailRow('메모', d.memo);
+        return '<li class="timeline-item"><span class="day-number" aria-hidden="true">' + (i + 1) + '</span>' +
+            '<details class="day-item"' + (i === 0 ? ' open' : '') + '>' +
+            '<summary><span class="day-heading"><span class="day-date">' + escape(d.dateLabel) + '</span>' +
+            '<strong>' + escape(d.course || '골프장 미정') + '</strong>' +
+            '<span class="day-tee">' + escape(d.tee ? '티오프 ' + d.tee : '티오프 미정') + '</span></span></summary>' +
+            '<dl class="day-detail">' + (body || detailRow('일정', '세부 일정 미정')) + '</dl></details></li>';
+    }).join('');
+    return card('<div class="card-heading">' + title('일정') + '<span>날짜를 누르면 펼쳐집니다</span></div>' +
+        '<ol class="timeline">' + days + '</ol>');
 }
 
 function settlement() {
@@ -103,9 +125,12 @@ function settlement() {
             (sum, v) => sum + (v == null ? 0 : Math.max(0, direction * (v - s.target))), 0));
         rows.push(['합계', won(totals), sumDifference(-1), sumDifference(1)]);
     }
-    return card(title('여행 정산') + line(s.memo || '등록된 경비 안내가 없습니다.', 'pre') +
-        line(s.target == null ? '' : '1인 기본 분담금 ' + won(s.target)) +
-        (hasDeposits ? table(['참가자','누적 입금','미입금','선입금 잔액'], rows) : line('등록된 입금 내역이 없습니다.')));
+    const target = s.target == null ? '' : '<div class="amount-summary"><span>1인 기본 분담금</span><strong>' +
+        escape(won(s.target)) + '</strong></div>';
+    return card(title('경비 안내') + line(s.memo || '등록된 경비 안내가 없습니다.', 'pre muted')) +
+        card(title('여행 입금 현황') + target + (hasDeposits
+            ? table(['참가자','누적 입금','미입금','선입금 잔액'], rows)
+            : line('등록된 입금 내역이 없습니다.')));
 }
 
 const eventNames = ['골프 예언가', '행운의 3홀', '랜덤 커플 대항전', '최후의 챔피언'];
@@ -180,8 +205,8 @@ function competition() {
     const winners = eventNames.map((name, i) => {
         const round = rounds[i + 1];
         const winner = eventWinner(i, rounds, handicaps, board.predictions);
-        return '<details' + (i === 0 ? ' open' : '') + '><summary>' + (i + 1) + '일차 · ' + name +
-            '</summary>' + line(eventRules[i]) + (i === 0 ? prediction : '') +
+        return '<details class="event-card"' + (i === 0 ? ' open' : '') + '><summary><span class="event-day">' +
+            (i + 1) + '일차</span><span>' + name + '</span></summary>' + line(eventRules[i]) + (i === 0 ? prediction : '') +
             (round ? table(['참가자','총타수','버디'], round.scores.map((r, index) =>
                 [playerName(index), scoreSum(r) + '타', r.birdies + '개'])) : '') +
             (winner ? line('우승 · ' + winner, 'day') : '') + '</details>';
@@ -195,7 +220,7 @@ function competition() {
 function manage() {
     const { days, rounds, drafts, handicaps, settlement: s, awards, lockPrediction } = admin.content;
     const num = (name, value, high) => input(name, value, 'type="number" min="0" max="' + high + '" inputmode="numeric"');
-    return card(title('운영 · 신성호') + '<div class="row stack"><button type="button" data-action="copy-link">참가 링크 복사</button>' +
+    return card(title('운영 · 신성호') + '<div class="row stack"><button class="primary" type="button" data-action="copy-link">참가 링크 복사</button>' +
         '<button type="button" data-action="logout">운영 로그아웃</button></div>') +
         '<details><summary>일정 수정</summary><form data-form="schedule">' + days.map((d, i) =>
             '<h3>' + escape(d.dateLabel) + '</h3><div class="row">' +
@@ -308,7 +333,7 @@ async function refresh() {
 
 $('join-form').addEventListener('submit', e => {
     e.preventDefault();
-    player = Number($('player').value);
+    player = Number(new FormData(e.currentTarget).get('player'));
     localStorage.setItem(playerStorage, String(player));
     status();
     render();
@@ -318,7 +343,7 @@ $('profile').addEventListener('click', () => {
     player = 0;
     view = 'schedule';
     render();
-    $('player').focus();
+    $('player').querySelector('input')?.focus();
 });
 $('tabs').addEventListener('click', e => {
     const tab = e.target.closest('[data-view]');
