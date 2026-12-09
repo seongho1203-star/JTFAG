@@ -47,16 +47,16 @@ function tripDepositsHtml(trip) {
     const participants = rows.map(({ member, totals }) => {
         const { received, due, extra } = totals;
         const label = due ? (received ? '일부 입금' : '미입금') : '납부 완료';
+        const editing = tripEditing === 'deposit-entry' && tripDepositMember === member.id;
         return `<article class="deposit-person">
-            <div class="deposit-person-head"><strong>${escapeHtml(member.name)}</strong>
-              <span class="cost-badge ${due ? 'plan' : 'paid'}">${label}</span></div>
-            <dl class="deposit-amounts"><div><dt>누적 입금</dt><dd>${tripDepositWon(received)}</dd></div>
-              <div><dt>${due ? '미입금 잔액' : '선입금 잔액'}</dt><dd>${tripDepositWon(due || extra)}</dd></div></dl>
-            ${tripEditing === 'deposit-entry' && tripDepositMember === member.id ? tripDepositEntryHtml(member, totals) : `
-              <div class="deposit-actions">
-                <button type="button" class="trip-link" onclick="editTripDepositEntry('${member.id}')">기록 추가</button>
-                <button type="button" class="trip-link" onclick="copyTripDeposit('${member.id}')">안내 복사</button>
-              </div>`}
+            <div class="deposit-person-row">
+              <div class="deposit-person-head"><strong>${escapeHtml(member.name)}</strong>
+                <span class="deposit-state${due ? ' pending' : ''}">${label}</span></div>
+              <dl class="deposit-amounts"><div><dt>누적 입금</dt><dd>${tripDepositWon(received)}</dd></div>
+                <div><dt>${due ? '미입금' : '선입금 잔액'}</dt><dd>${tripDepositWon(due || extra)}</dd></div></dl>
+              ${editing ? '' : `<button type="button" class="deposit-add" aria-label="기록 추가" onclick="editTripDepositEntry('${member.id}')">추가</button>`}
+            </div>
+            ${editing ? tripDepositEntryHtml(member, totals) : ''}
             ${member.entries.length ? `<details class="deposit-history"><summary>거래 내역 ${member.entries.length}건</summary>
               <ul>${member.entries.slice().reverse().map(e => `<li><div>${escapeHtml(e.on)} · ${TRIP_DEPOSIT_TYPES[e.type]}
                 ${e.note ? `<small>${escapeHtml(e.note)}</small>` : ''}</div><b>${tripDepositWon(e.amount)}</b></li>`).join('')}</ul>
@@ -194,16 +194,6 @@ async function removeLastTripDeposit(memberId, entryId) {
         if (latest?.members.find(m => m.id === memberId)?.entries.at(-1)?.id !== entryId) return null;
         return { ...latest, members: latest.members.map(m => m.id === memberId ? {...m, entries:m.entries.slice(0,-1)} : m) };
     }, '마지막 거래 기록을 취소했습니다.');
-}
-async function copyTripDeposit(memberId) {
-    const trip = findTrip(tripOpenId);
-    if (!trip || !tripDepositManager(trip)) return;
-    const ledger = tripDepositLedger(trip.id), member = ledger?.members.find(m => m.id === memberId);
-    if (!member) return;
-    const { received, due, extra } = tripDepositTotals(member, ledger.target);
-    const status = due ? `미입금 잔액 ${tripDepositWon(due)}` : extra ? `납부 완료 · 선입금 잔액 ${tripDepositWon(extra)}` : '납부 완료';
-    const copied = await copyText(`${trip.title} · ${member.name}님\n기본 분담금 ${tripDepositWon(ledger.target)} · 누적 입금 ${tripDepositWon(received)}\n${status}`);
-    showToast(copied ? '개인별 입금 안내를 복사했습니다.' : '입금 안내 복사에 실패했습니다.');
 }
 async function writeTripDeposits(id, buttonId, update, success) {
     const trip = findTrip(id);

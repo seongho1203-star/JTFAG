@@ -2675,16 +2675,19 @@ img.jtfag-rank { aspect-ratio: 1; object-fit: contain; object-position: center; 
 
 /* 여행 입금 장부 */
 .deposit-list { display:grid; gap:8px; margin-top:8px; }
-.deposit-person { min-width:0; border:1px solid var(--line); border-radius:12px; padding:10px; background:#fff; }
-.deposit-person-head, .deposit-actions { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-.deposit-person-head strong { min-width:0; overflow-wrap:anywhere; font-size:.92rem; }
-.deposit-actions { justify-content:flex-end; margin-top:4px; }
-.deposit-amounts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:6px 0 0; }
+.deposit-person { min-width:0; border-bottom:1px solid var(--line); padding:5px 0; }
+.deposit-list:has(> .deposit-person) { gap:0; margin-top:4px; }
+.deposit-person-row { display:grid; grid-template-columns:minmax(45px,1fr) minmax(0,2.8fr) 36px; align-items:center; gap:6px; }
+.deposit-person-head strong { display:block; overflow-wrap:anywhere; font-size:.83rem; }
+.deposit-state { display:block; color:var(--primary-gold); font-size:.69rem; font-weight:650; }
+.deposit-state.pending { color:#94600d; }
+.deposit-add { min-height:34px; padding:0; border:0; border-radius:7px; background:var(--gold-light); color:var(--primary-gold); font:inherit; font-size:.74rem; font-weight:750; cursor:pointer; }
+.deposit-amounts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; margin:0; }
 .deposit-amounts dt { color:var(--text-muted,#64748b); font-size:.76rem; }
-.deposit-amounts dd { margin:0; font-size:.92rem; font-weight:800; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
-.deposit-summary { grid-template-columns:repeat(3,minmax(0,1fr)); padding:9px; border-radius:9px; background:#edf4ff; }
-.deposit-history { margin-top:6px; padding-top:6px; border-top:1px solid var(--line); font-size:.8rem; }
-.deposit-history summary { cursor:pointer; }
+.deposit-amounts dd { margin:0; font-size:.82rem; font-weight:800; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.deposit-summary { grid-template-columns:repeat(3,minmax(0,1fr)); padding:6px 8px; margin-top:5px; border-radius:8px; background:#edf4ff; }
+.deposit-history { margin-top:2px; font-size:.73rem; }
+.deposit-history summary { width:fit-content; padding:2px 0; cursor:pointer; }
 .deposit-history ul { list-style:none; padding:0; margin:6px 0; }
 .deposit-history li { display:flex; align-items:baseline; justify-content:space-between; gap:8px; padding:3px 0; }
 .deposit-history li small { display:block; color:var(--text-muted,#64748b); overflow-wrap:anywhere; }
