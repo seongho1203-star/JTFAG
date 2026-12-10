@@ -110,6 +110,29 @@ function schedule() {
         '<ol class="timeline">' + days + '</ol>');
 }
 
+function tripBudgetCards(budget) {
+    if (!budget) return '';
+    const items = budget.items.map(item => {
+        const receipts = item.receipts.filter(path => /^trip-receipts\/[a-f0-9-]{36}\.(jpg|pdf)$/.test(path));
+        const links = receipts.map((path, i) => '<a target="_blank" rel="noopener noreferrer" href="' +
+            SUPABASE_URL + '/storage/v1/object/public/round-photos/' + escape(path) + '">영수증' +
+            (receipts.length > 1 ? ' ' + (i + 1) : '') + ' 보기</a>').join(' ');
+        return '<li><div><strong>' + escape(item.label) + '</strong><small>' +
+            escape([item.status, item.total && '전체 ' + item.total].filter(Boolean).join(' · ')) +
+            '</small>' + links + '</div><b>' + escape(item.amount) + '</b></li>';
+    }).join('');
+    const summary = card(title('여행 경비') + '<div class="amount-summary"><span>1인 예상 총액</span><strong>' +
+        escape(budget.perPerson) + '</strong></div>' +
+        line([budget.people + '명 기준', budget.rate].filter(Boolean).join(' · ')) +
+        '<dl class="budget-stats">' + budget.statuses.map(s => detailRow(escape(s.label) + ' · 1인', s.amount)).join('') + '</dl>');
+    const x = budget.exchange;
+    const exchange = x ? card(title('환전 금액') + '<div class="amount-summary"><span>추가 환전 · 전체</span><strong>' +
+        escape(x.remaining || '추가 환전 없음') + '</strong></div><dl class="budget-stats">' +
+        detailRow('추가 환전 · 1인 원화', x.perPersonWon) + detailRow('예상 전체', x.total) +
+        detailRow('사전 환전', x.exchanged) + '</dl>') : '';
+    return summary + exchange + card(title('경비 내역 · 1인 기준') + '<ul class="budget-items">' + items + '</ul>');
+}
+
 function settlement() {
     const s = board.content.settlement;
     const totals = s.deposits.map(v => v ?? 0).reduce((sum, v) => sum + v, 0);
@@ -127,7 +150,9 @@ function settlement() {
     }
     const target = s.target == null ? '' : '<div class="amount-summary"><span>1인 기본 분담금</span><strong>' +
         escape(won(s.target)) + '</strong></div>';
-    return card(title('경비 안내') + line(s.memo || '등록된 경비 안내가 없습니다.', 'pre muted')) +
+    const budget = board.content.travelBudget;
+    return tripBudgetCards(budget) +
+        (s.memo || !budget ? card(title('경비 안내') + line(s.memo || '등록된 경비 안내가 없습니다.', 'pre muted')) : '') +
         card(title('여행 입금 현황') + target + (hasDeposits
             ? table(['참가자','누적 입금','미입금','선입금 잔액'], rows)
             : line('등록된 입금 내역이 없습니다.')));

@@ -149,3 +149,12 @@ form > h3:not(:first-child) { border-top: 1px solid var(--line); padding-top: 10
 #player span { padding: 8px 2px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg); text-align: center; color: var(--ink); font-size: .92rem; }
 #player input:checked + span { border-color: var(--accent); background: var(--pale); color: var(--accent); font-weight: 800; }
 #player input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
+.budget-stats { display: grid; gap: 3px; margin-top: 8px; }
+.budget-stats dd { text-align: right; font-variant-numeric: tabular-nums; }
+.budget-items { list-style: none; margin: 5px 0 0; padding: 0; }
+.budget-items li { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; align-items: start; padding: 8px 0; }
+.budget-items li + li { border-top: 1px solid var(--line); }
+.budget-items strong, .budget-items small { display: block; }
+.budget-items small { color: var(--muted); }
+.budget-items b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.budget-items a { display: inline-block; margin-right: 4px; padding-block: 4px; color: var(--accent); font-size: .84rem; }
