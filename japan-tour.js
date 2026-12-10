@@ -4,18 +4,13 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 const $ = id => document.getElementById(id);
 const url = new URL(location.href);
 const fragment = new URLSearchParams(url.hash.slice(1));
-const ownerMode = url.searchParams.get('mode') === 'manage' || fragment.has('owner');
-const ownerStorage = 'japan-tour-management';
-const incomingOwner = fragment.has('owner') ? { join: fragment.get('join'), owner: fragment.get('owner') } : null;
-if (ownerMode) {
-    // A home screen shortcut needs a stable entry URL independent of the browser's sign-in state.
-    url.searchParams.set('mode', 'manage');
-    url.hash = '';
+let joinKey = fragment.get('join') || '';
+if (url.searchParams.has('mode') || fragment.has('owner')) {
+    url.searchParams.delete('mode');
+    url.hash = new URLSearchParams({ join: joinKey }).toString();
     history.replaceState(null, '', url);
-    document.title = '일본 골프투어 운영';
 }
-let joinKey = ownerMode ? '' : fragment.get('join') || '';
-let ownerKey;
+let ownerKey, operatorOpen = false;
 const playerStorage = 'japan-tour-player:' + joinKey;
 let player = Number(localStorage.getItem(playerStorage));
 let board, admin, view = 'schedule';
@@ -73,18 +68,16 @@ function render() {
     $('countdown').setAttribute('aria-label', daysLeft > 0 ? '출발까지 ' + daysLeft + '일' : $('countdown').textContent);
     $('tour-meta').hidden = !board;
     if (board) $('tour-meta').textContent = days.length + '일 일정 · ' + board.roster.length + '명 참가';
-    if (ownerMode && !admin) {
-        $('owner-login').hidden = false;
-        $('join').hidden = $('tabs').hidden = $('profile').hidden = true;
-        $('view').innerHTML = '';
-        return;
-    }
-    $('owner-login').hidden = true;
     const entered = player > 0 && player <= board.roster.length;
     $('join').hidden = entered;
     $('tabs').hidden = !entered;
-    $('profile').hidden = !entered || ownerMode;
+    $('profile').hidden = !entered;
+    $('gear').hidden = !entered;
     $('profile').textContent = entered ? board.roster[player - 1] + ' 변경' : '';
+    $('operator').hidden = !entered || !operatorOpen;
+    $('pin-form').hidden = !!admin;
+    $('operator-content').hidden = !admin;
+    if (admin && operatorOpen) $('operator-content').innerHTML = manage();
     if (!entered) {
         const selected = $('player').querySelector(':checked')?.value;
         $('player').innerHTML = board.roster.map((name, i) =>
@@ -263,6 +256,20 @@ function standings(rounds, handicaps) {
     return players.sort((a, b) => b.points - a.points);
 }
 
+function roundScorecard(round) {
+    const headers = ['홀', ...board.roster];
+    const rows = [];
+    for (let i = 0; i < 18; i++) {
+        if (i === 9) rows.push(['전반 합계', ...round.scores.map(s => s.holes.slice(0, 9).reduce((a, b) => a + b, 0) + '타')]);
+        rows.push([(i + 1) + '홀' + (round.pars?.[i] ? ' · 파' + round.pars[i] : ''),
+            ...round.scores.map(s => s.holes[i] + '타')]);
+    }
+    rows.push(['후반 합계', ...round.scores.map(s => s.holes.slice(9).reduce((a, b) => a + b, 0) + '타')]);
+    rows.push(['총타수', ...round.scores.map(s => scoreSum(s) + '타')]);
+    return '<details class="hole-scores"><summary>홀별 스코어 · 전반 / 후반</summary>' +
+        table(headers, rows) + '</details>';
+}
+
 function competition() {
     const { rounds, handicaps, awards } = board.content;
     const firstGuess = board.predictions[player];
@@ -287,21 +294,31 @@ function competition() {
         return '<details class="event-card"' + (i === 0 ? ' open' : '') + '><summary><span class="event-day">' +
             (i + 1) + '일차</span><span>' + name + '</span></summary>' + line(eventRules[i]) + (i === 0 ? prediction : '') +
             (round ? table(['참가자','총타수','버디'], round.scores.map((r, index) =>
-                [playerName(index), scoreSum(r) + '타', r.birdies + '개'])) : '') +
+                [playerName(index), scoreSum(r) + '타', r.birdies + '개'])) + roundScorecard(round) : '') +
             (winner ? line('우승 · ' + winner, 'day') : '') + '</details>';
     }).join('');
     return card(title('투어 종합 순위') + line('핸디 적용 순위별 6~1점 · 동점은 해당 순위의 점수 평균') +
         leaderboard) + winners + card(title('종합 및 특별시상') +
         line(awards || '투어 챔피언 · 버디왕 · 예언가상 · 발전왕 · 베스트 커플상 · 명랑골퍼상 · 오뚝이상 · 행운상', 'pre') +
         line('이벤트 회비(안) 1인 50,000원 · 총 300,000원')) +
-        (admin ? '<details class="owner-tools"><summary>투어 운영 · 신성호</summary>' + manage() + '</details>' : '');
+        '';
 }
 
 function manage() {
     const { days, rounds, drafts, handicaps, awards, lockPrediction } = admin.content;
     const num = (name, value, high) => input(name, value, 'type="number" min="0" max="' + high + '" inputmode="numeric"');
-    return card(title('운영 · 신성호') + '<div class="row stack"><button class="primary" type="button" data-action="copy-link">참가 링크 복사</button>' +
-        '<button type="button" data-action="logout">운영 로그아웃</button></div>') +
+    const scanRows = (board.scans || []).map(s => '<p class="scan-status">' + escape(s.day + '일차 · ' + s.status + (s.note ? ' · ' + s.note : '')) + '</p>').join('');
+    return '<div class="row stack"><button class="primary" type="button" data-action="copy-link">참가 링크 복사</button>' +
+        '<button type="button" data-action="logout">운영 로그아웃</button></div>' +
+        '<details open><summary>스코어 사진 등록</summary>' + line('전반(OUT)·후반(IN) 사진을 선택하면 6명의 실제 홀별 타수를 판독합니다. 판독에 실패하면 아래에서 직접 수정할 수 있습니다.') +
+        '<form data-form="scan"><label>라운드<select name="day">' + days.map((_, i) =>
+            '<option value="' + (i + 1) + '">' + (i + 1) + '일차</option>').join('') + '</select></label>' +
+        label('전반(OUT) 사진', '<input type="file" name="front" accept="image/*" capture="environment" required>') +
+        label('후반(IN) 사진', '<input type="file" name="back" accept="image/*" capture="environment" required>') +
+        line('한 화면에 6명이 모두 보이지 않으면 2조 사진도 함께 등록하세요.') +
+        label('2조 전반(OUT) 사진', '<input type="file" name="front2" accept="image/*" capture="environment">') +
+        label('2조 후반(IN) 사진', '<input type="file" name="back2" accept="image/*" capture="environment">') +
+        '<button class="primary">사진 업로드 · 자동 판독</button></form>' + scanRows + '</details>' +
         '<details><summary>핸디 · 시상 · 예상 타수 마감</summary><form data-form="settings">' +
         '<div class="row">' + board.roster.map((name, i) => label(escape(name) + ' 핸디',
             input('handicap' + i, handicaps[i], 'type="number" min="-10" max="54" step="1"'))).join('') +
@@ -317,8 +334,9 @@ function manage() {
                 line('1~18번 홀 타수를 쉼표 또는 공백으로 입력하세요. 버디 수는 실제 기록을 입력합니다.') +
                 board.roster.map((name, index) =>
                     '<h3>' + escape(name) + '</h3><div class="row">' +
-                    label('홀별 타수', input('holes' + index, round?.scores[index].holes.join(' '), 'maxlength="95" required')) +
+                    label('홀별 실제 타수', input('holes' + index, round?.scores[index].holes.join(' '), 'maxlength="95" required')) +
                     label('버디 수', num('birdies' + index, round?.scores[index].birdies, 18)) + '</div>').join('') +
+                label('홀별 파(선택)', input('pars', round?.pars?.join(' ') || '', 'maxlength="95"')) +
                 (i === 1 ? label('추첨 홀 번호 3개', input('draw', round?.draw.join(' '), 'maxlength="12"')) +
                     '<button type="button" data-action="draw-holes">3홀 추첨</button>' : '') +
                 (i === 2 ? label('추첨 팀 세 조', textarea('pairs',
@@ -367,7 +385,10 @@ function updateContent(form, publish) {
         if (publish && day === 4 && ![1, 2, 3].every(d => next.rounds[d]?.published)) {
             throw new Error('1~3일차 결과를 먼저 확정해 주세요.');
         }
-        const result = { scores, draw, pairs, published: publish };
+        const pars = list(get('pars'));
+        if (pars.length && (pars.length !== 18 || pars.some(n => !Number.isInteger(n) || n < 3 || n > 6)))
+            throw new Error('홀별 파는 18개를 입력하거나 비워 주세요.');
+        const result = { scores, draw, pairs, published: publish, ...(pars.length ? { pars } : {}) };
         if (publish) {
             next.rounds[day] = result;
             delete next.drafts[day];
@@ -390,6 +411,27 @@ async function refresh() {
         !document.activeElement?.closest('#predict-form, [data-form]')) render();
 }
 
+async function uploadScanImage(file, day, half) {
+    if (!file?.type.startsWith('image/')) throw new Error('이미지 파일을 선택해 주세요.');
+    const image = await createImageBitmap(file);
+    const scale = Math.min(1, 2200 / Math.max(image.width, image.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(image.width * scale);
+    canvas.height = Math.round(image.height * scale);
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    image.close();
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .9));
+    if (!blob) throw new Error('사진을 변환하지 못했습니다.');
+    const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+    const path = 'tour/' + day + '/' + id + '-' + half + '.jpg';
+    const res = await fetch(SUPABASE_URL + '/storage/v1/object/round-photos/' + path, {
+        method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY,
+            'Content-Type': 'image/jpeg', 'x-upsert': 'false' }, body: blob
+    });
+    if (!res.ok) throw new Error('사진 업로드에 실패했습니다 (' + res.status + ').');
+    return SUPABASE_URL + '/storage/v1/object/public/round-photos/' + path;
+}
+
 $('join-form').addEventListener('submit', e => {
     e.preventDefault();
     player = Number(new FormData(e.currentTarget).get('player'));
@@ -401,8 +443,33 @@ $('profile').addEventListener('click', () => {
     localStorage.removeItem(playerStorage);
     player = 0;
     view = 'schedule';
+    operatorOpen = false;
     render();
     $('player').querySelector('input')?.focus();
+});
+$('gear').addEventListener('click', () => {
+    operatorOpen = !operatorOpen;
+    render();
+    if (operatorOpen) {
+        $('operator').scrollIntoView({ block: 'start' });
+        if (!admin) $('pin-form').elements.pin.focus();
+    }
+});
+$('pin-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const pin = e.currentTarget.elements.pin.value;
+    const button = e.currentTarget.querySelector('button');
+    button.disabled = true;
+    try {
+        const result = await rpc('manage', { p_owner: pin });
+        if (!result) throw new Error('운영 비밀번호가 일치하지 않습니다.');
+        ownerKey = pin;
+        admin = result;
+        e.currentTarget.reset();
+        render();
+        status('운영 설정을 열었습니다.');
+    } catch (err) { status(err.message, true); }
+    finally { button.disabled = false; }
 });
 $('tabs').addEventListener('click', e => {
     const tab = e.target.closest('[data-view]');
@@ -412,7 +479,9 @@ $('tabs').addEventListener('click', e => {
     render();
     refresh().catch(err => status(err.message, true));
 });
-$('view').addEventListener('click', async e => {
+$('view').addEventListener('click', handleAction);
+$('operator-content').addEventListener('click', handleAction);
+async function handleAction(e) {
     const action = e.target.closest('[data-action]')?.dataset.action;
     if (action === 'copy-link') {
         const shared = new URL(location.pathname, location.origin);
@@ -425,7 +494,6 @@ $('view').addEventListener('click', async e => {
         }
     }
     if (action === 'logout') {
-        localStorage.removeItem(ownerStorage);
         admin = ownerKey = null;
         status('운영 세션을 종료했습니다.');
         render();
@@ -455,8 +523,10 @@ $('view').addEventListener('click', async e => {
                 playerName(index) + ' ' + playerName(partners[i])).join('\n');
         }
     }
-});
-$('view').addEventListener('submit', async e => {
+}
+$('view').addEventListener('submit', handleSubmit);
+$('operator-content').addEventListener('submit', handleSubmit);
+async function handleSubmit(e) {
     e.preventDefault();
     const form = e.target;
     const buttons = [...form.querySelectorAll('button')];
@@ -475,11 +545,30 @@ $('view').addEventListener('submit', async e => {
             return;
         }
         if (!admin) return;
+        if (form.dataset.form === 'scan') {
+            const day = Number(form.elements.day.value);
+            status('전·후반 사진을 업로드하고 있습니다…');
+            const front = await uploadScanImage(form.elements.front.files[0], day, 'out');
+            const back = await uploadScanImage(form.elements.back.files[0], day, 'in');
+            const secondFront = form.elements.front2.files[0], secondBack = form.elements.back2.files[0];
+            if (Boolean(secondFront) !== Boolean(secondBack)) throw new Error('2조 전반·후반 사진을 모두 선택해 주세요.');
+            const front2 = secondFront ? await uploadScanImage(secondFront, day, 'out2') : null;
+            const back2 = secondBack ? await uploadScanImage(secondBack, day, 'in2') : null;
+            if (!await rpc('scan_submit', { p_owner: ownerKey, p_day: day, p_front: front, p_back: back,
+                p_front2: front2, p_back2: back2 }))
+                throw new Error('사진 판독 요청을 저장하지 못했습니다.');
+            await refresh();
+            render();
+            status('사진 판독을 요청했습니다. 완료 후 대회 화면에 반영됩니다.');
+            fetch(SUPABASE_URL + '/functions/v1/kick-scorecard', { method: 'POST',
+                headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY } }).catch(() => {});
+            return;
+        }
         const content = updateContent(form, e.submitter?.value === 'publish');
         const result = await rpc('manage', {
             p_owner: ownerKey, p_revision: admin.revision, p_content: content
         });
-        if (!result) throw new Error('운영진 인증이 만료됐습니다. 전용 링크에서 다시 열어 주세요.');
+        if (!result) throw new Error('운영 인증이 만료됐습니다. 비밀번호로 다시 인증해 주세요.');
         if (result.conflict) {
             admin = await rpc('manage', { p_owner: ownerKey });
             throw new Error('다른 기기에서 먼저 수정했습니다. 입력 내용을 확인한 후 다시 저장해 주세요.');
@@ -494,72 +583,22 @@ $('view').addEventListener('submit', async e => {
     } finally {
         buttons.forEach(button => { button.disabled = false; });
     }
-});
-
-async function signInOwner(credentials) {
-    if (!/^[a-f0-9]{48}$/.test(credentials?.join || '') || !/^[a-f0-9]{64}$/.test(credentials?.owner || '')) return false;
-    joinKey = credentials.join;
-    const verified = await rpc('manage', { p_owner: credentials.owner });
-    if (!verified) return false;
-    await refresh();
-    admin = verified;
-    ownerKey = credentials.owner;
-    player = board.roster.indexOf('신성호') + 1;
-    view = 'schedule';
-    localStorage.setItem(ownerStorage, JSON.stringify(credentials));
-    return true;
 }
 
-$('owner-form').addEventListener('submit', async e => {
-    e.preventDefault();
-    const form = e.currentTarget;
-    const button = form.querySelector('button');
-    button.disabled = true;
-    try {
-        let candidate;
-        try { candidate = new URL(form.elements.link.value.trim()); } catch { /* show the same input error */ }
-        const params = new URLSearchParams(candidate?.hash.slice(1));
-        if (candidate?.origin !== location.origin || candidate?.pathname !== location.pathname ||
-            !await signInOwner({ join: params.get('join'), owner: params.get('owner') })) {
-            status('성호님 전용 운영 링크 전체를 붙여넣어 주세요.', true);
-            return;
-        }
-        form.reset();
-        status();
-        render();
-    } catch (err) {
-        status(err.message, true);
-    } finally {
-        button.disabled = false;
-    }
-});
-
 async function start() {
-    if (ownerMode) {
-        let saved;
-        try { saved = JSON.parse(localStorage.getItem(ownerStorage)); } catch { localStorage.removeItem(ownerStorage); }
-        if ((incomingOwner || saved) && !await signInOwner(incomingOwner || saved)) {
-            localStorage.removeItem(ownerStorage);
-            status('운영 링크를 확인해 주세요.', true);
-            render();
-            return;
-        }
-    } else {
-        if (!/^[a-f0-9]{48}$/.test(joinKey)) {
-            status('단톡방에 공유된 일본 골프투어 참가 링크를 열어 주세요.', true);
-            return;
-        }
-        await refresh();
+    if (!/^[a-f0-9]{48}$/.test(joinKey)) {
+        status('단톡방에 공유된 일본 골프투어 참가 링크를 열어 주세요.', true);
+        return;
     }
+    await refresh();
     status();
     render();
     const refreshVisible = () => {
-        if (board && document.visibilityState === 'visible' && (!ownerMode || admin)) refresh().catch(() => {});
+        if (board && document.visibilityState === 'visible') refresh().catch(() => {});
     };
     document.addEventListener('visibilitychange', refreshVisible);
     setInterval(refreshVisible, 30000);
 }
 start().catch(err => {
     status(err.message, true);
-    if (ownerMode) render();
 });

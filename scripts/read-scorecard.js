@@ -105,10 +105,12 @@ const HALF = 9;
 const SYSTEM_HALF = `당신은 골프 스코어 화면(태블릿) 사진을 판독하는 도구다.
 한 장에는 9홀(전반 OUT 1~9번 또는 후반 IN 10~18번)만 나온다. 사진에 보이는 숫자를 그대로 옮겨 적을 뿐, 추정하거나 보정하지 않는다.
 
-- firstHole: 이 화면 맨 앞 홀의 번호. 전반이면 1, 후반이면 10.
+- firstHole: 선택된 홀(No.13 등)이 아니라 표의 맨 왼쪽 첫 홀 번호. OUT이면 1, IN이면 10.
 - par: 이 화면의 홀 9개의 파. 홀 번호 아래에 "4/9"처럼 적혀 있으면 앞의 숫자(4)가 파이고 뒤의 숫자는 난이도 순번이다.
 - players[].strokes: 그 사람이 이 9홀에서 친 실제 타수 9개. 왼쪽 홀부터 순서대로.
   숫자의 색(파랑·빨강·검정)은 의미가 없으니 무시하고 숫자만 읽는다.
+  MARSHAL-Ai 화면의 각 참가자 기록에는 위에 +1/-1/±0 파 대비 줄과 아래에 5/4/7 실제 타수 줄이 있다. 반드시 아래 실제 타수 줄만 읽는다.
+  iGolfShaper 화면은 각 참가자 행의 큰 숫자가 실제 타수다. 작은 PAR, 난이도, 퍼트 수와 혼동하지 않는다.
   칸이 비어 있거나, 효과 그림·글자에 가려 확실히 안 읽히면 지어내지 말고 그 칸에 0을 적는다.
 - 오른쪽의 HALF·TOTAL 칸이나 아래 입력 패널에 보이는 숫자는 퍼트 수·포인트·현재 입력값이다. 타수가 아니니 절대 옮기지 마라.
 - NiceBirdie! 같은 효과 글자와 노란 강조 열은 무시한다.
@@ -867,4 +869,5 @@ function commitAndPush(done) {
     return true;
 }
 
-main().catch(err => { console.error(err); process.exit(1); });
+if (require.main === module) main().catch(err => { console.error(err); process.exit(1); });
+module.exports = { fetchImage, readHalf };

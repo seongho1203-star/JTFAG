@@ -64,6 +64,11 @@ Deno.serve(async (req) => {
         const rows = await res.json();
         const list = rows?.[0]?.payload?.scoreRequests ?? [];
         pending = list.filter((r: { status?: string }) => r?.status === '대기').length;
+        const tours = await fetch(`${SB_URL}/rest/v1/rpc/travel_tour_scan_jobs`, {
+            method: 'POST', headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}`, 'Content-Type': 'application/json' },
+            body: '{}'
+        });
+        if (tours.ok) pending += (await tours.json()).length;
     } catch (err) {
         return reply(502, { error: `리그 데이터를 읽지 못했습니다: ${err}` });
     }

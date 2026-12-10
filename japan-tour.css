@@ -34,6 +34,16 @@ main { padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
 .site-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 4px 8px; }
 .site-header strong { display: block; font-size: 1.53rem; line-height: 1.08; font-weight: 900; letter-spacing: -.045em; }
 .site-header span { display: block; margin-top: 2px; color: var(--muted); font-size: .77rem; font-weight: 650; }
+.header-actions { display: flex; align-items: center; gap: 4px; }
+.gear { width: 38px; height: 38px; min-height: 38px; padding: 0; border-radius: 50%; color: var(--accent); font-size: 1.22rem; }
+#operator { scroll-margin-top: 95px; border-color: var(--accent-line); }
+#operator > h2 { color: var(--accent); }
+#operator-content > details { padding: 12px 0; border-bottom: 1px solid var(--line); }
+#operator-content > details:last-child { border-bottom: 0; }
+.scan-status { font-size: .82rem; color: var(--muted); margin-top: 6px; }
+.hole-scores { padding: 8px 0; }
+.hole-scores .table-scroll th, .hole-scores .table-scroll td { min-width: 62px; text-align: center; }
+.hole-scores .table-scroll th:first-child { position: sticky; left: 0; z-index: 1; min-width: 86px; text-align: left; background: white; }
 h1, h2, h3, p, dl, dd { margin: 0; }
 h2 { font-size: 1rem; font-weight: 800; line-height: 1.4; letter-spacing: -.025em; }
 h3 { font-size: .92rem; }

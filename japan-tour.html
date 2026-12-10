@@ -9,19 +9,19 @@
 <meta property="og:title" content="일본 벚꽃 골프투어">
 <meta property="og:description" content="일정 · 조편성 · 이벤트 · 대회 결과">
 <title>일본 벚꽃 골프투어</title>
-<link rel="stylesheet" href="japan-tour.css?v=5">
+<link rel="stylesheet" href="japan-tour.css?v=7">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css" media="print" onload="this.media='all'">
 <script>window.golfers = ['', '', '', '']; window.formatNumber = n => Number(n).toLocaleString('ko-KR');</script>
 <script src="trip.js?rev=tour-sync"></script>
 <script src="trip-travel.js?rev=tour-sync"></script>
 <script src="trip-gora.js?rev=tour-sync"></script>
-<script src="japan-tour.js?v=6" defer></script>
+<script src="japan-tour.js?v=8" defer></script>
 </head>
 <body>
 <div class="top-bar">
   <header class="site-header">
     <div><strong>JTFAG</strong><span>일본 골프투어</span></div>
-    <button id="profile" class="quiet" type="button" hidden></button>
+    <div class="header-actions"><button id="profile" class="quiet" type="button" hidden></button><button id="gear" class="gear" type="button" aria-label="운영 설정" title="운영 설정" hidden>⚙</button></div>
   </header>
   <nav id="tabs" aria-label="여행 메뉴" hidden>
     <button type="button" data-view="schedule" aria-pressed="true">여행</button>
@@ -43,15 +43,13 @@
       <button class="primary">참여하기</button>
     </form>
   </section>
-  <section id="owner-login" class="card" hidden>
-    <h2>운영자 인증</h2>
-    <p class="muted">성호님 전용 운영 링크 전체를 붙여넣으세요. 인증 후에는 이 홈 화면 아이콘으로 바로 운영 화면을 열 수 있습니다.</p>
-    <form id="owner-form">
-      <label>전용 운영 링크
-        <input name="link" type="password" required autocomplete="off" autocapitalize="off" spellcheck="false">
-      </label>
-      <button class="primary">운영 화면 열기</button>
+  <section id="operator" class="card" hidden>
+    <h2>운영 설정</h2>
+    <form id="pin-form" hidden>
+      <label>운영 비밀번호<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required></label>
+      <button class="primary">인증</button>
     </form>
+    <div id="operator-content" hidden></div>
   </section>
   <div id="view"></div>
 </main>
