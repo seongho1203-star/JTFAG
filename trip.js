@@ -448,6 +448,14 @@ async function commitTripChange(before, after, remember = true) {
             if (index >= 0 && merged) trips[index] = merged;
             else if (index >= 0) trips.splice(index, 1);
             else if (merged) trips.push(merged);
+            const ledger = latest.tripDeposits?.[id];
+            if (merged && ledger && typeof tripDepositShareSnapshot === 'function') {
+                const updatedLedger = { ...ledger, base: tripDepositBase(ledger),
+                    target: tripDepositExpectedTarget(costSummary(merged).byStatus.paid, ledger) };
+                return { ...latest, trips,
+                    tripDeposits: { ...latest.tripDeposits, [id]: updatedLedger },
+                    tripDepositShares: { ...latest.tripDepositShares, [id]: tripDepositShareSnapshot(updatedLedger, merged) } };
+            }
             return { ...latest, trips };
         });
         if (!saved) {
@@ -457,6 +465,8 @@ async function commitTripChange(before, after, remember = true) {
         if (remember) saveState({ tripUndo: { before, after } });
         leagueReadVersion++;
         appData.trips = saved.trips;
+        if (saved.tripDeposits) appData.tripDeposits = saved.tripDeposits;
+        if (saved.tripDepositShares) appData.tripDepositShares = saved.tripDepositShares;
         if (typeof updateNewInfoIndicators === 'function') updateNewInfoIndicators();
         calendarMaybeChanged(saved);
         return true;

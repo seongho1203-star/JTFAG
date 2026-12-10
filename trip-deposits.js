@@ -32,10 +32,15 @@ function tripDepositNewMember(name = '') {
     return { id: crypto.randomUUID(), name, entries: [] };
 }
 
-function tripDepositShareSnapshot(ledger) {
+function tripDepositBase(ledger) {
+    return Number.isFinite(Number(ledger?.base)) && ledger?.base != null
+        ? Number(ledger.base) : TRIP_DEPOSIT_DEFAULT;
+}
+function tripDepositShareSnapshot(ledger, trip) {
+    const target = trip ? tripDepositExpectedTarget(costSummary(trip).byStatus.paid, ledger) : ledger.target;
     return {
-        target: ledger.target,
-        members: ledger.members.map(m => ({ name: m.name, ...tripDepositTotals(m, ledger.target) }))
+        base: tripDepositBase(ledger), target,
+        members: ledger.members.map(m => ({ name: m.name, ...tripDepositTotals(m, target) }))
     };
 }
 
@@ -43,7 +48,8 @@ function tripDepositsHtml(trip) {
     if (!tripDepositManager(trip)) return '';
     const ledger = tripDepositLedger(trip.id);
     if (tripEditing === 'deposit-setup' && tripDepositSetup?.tripId === trip.id) return tripDepositSetupHtml();
-    const rows = (ledger?.members || []).map(member => ({ member, totals: tripDepositTotals(member, ledger.target) }));
+    const target = ledger ? tripDepositExpectedTarget(costSummary(trip).byStatus.paid, ledger) : 0;
+    const rows = (ledger?.members || []).map(member => ({ member, totals: tripDepositTotals(member, target) }));
     const participants = rows.map(({ member, totals }) => {
         const { received, due, extra } = totals;
         const label = due ? (received ? '일부 입금' : '미입금') : '납부 완료';
@@ -54,7 +60,8 @@ function tripDepositsHtml(trip) {
                 <span class="deposit-state${due ? ' pending' : ''}">${label}</span></div>
               <dl class="deposit-amounts"><div><dt>누적 입금</dt><dd>${tripDepositWon(received)}</dd></div>
                 <div><dt>${due ? '미입금' : '선입금 잔액'}</dt><dd>${tripDepositWon(due || extra)}</dd></div></dl>
-              ${editing ? '' : `<button type="button" class="deposit-add" aria-label="기록 추가" onclick="editTripDepositEntry('${member.id}')">추가</button>`}
+              ${editing ? '' : `<div class="deposit-actions"><button type="button" class="deposit-add" aria-label="${escapeHtml(member.name)} 거래 기록 추가" onclick="editTripDepositEntry('${member.id}')">추가</button>
+                ${due ? `<button type="button" class="deposit-add deposit-complete" onclick="completeTripDeposit('${member.id}')">입금 완료</button>` : ''}</div>`}
             </div>
             ${editing ? tripDepositEntryHtml(member, totals) : ''}
             ${member.entries.length ? `<details class="deposit-history"><summary>거래 내역 ${member.entries.length}건</summary>
@@ -68,7 +75,7 @@ function tripDepositsHtml(trip) {
     return `<div class="trip-day" id="tripDepositCard">
         <div class="trip-day-head">여행 입금 장부</div>
         ${ledger ? `
-          <div class="trip-hint">입금 대상 ${rows.length}명 · 1인 기본 분담금 ${tripDepositWon(ledger.target)}</div>
+          <div class="trip-hint">입금 대상 ${rows.length}명 · 1인 필요액 ${tripDepositWon(target)} (기본 선납금 ${tripDepositWon(tripDepositBase(ledger))} + 결제 완료 경비)</div>
           <div class="trip-hint">여행 공유 링크에서 이름과 입금 현황을 볼 수 있습니다.</div>
           <dl class="deposit-amounts deposit-summary">
             <div><dt>누적 입금</dt><dd>${tripDepositWon(sum('received'))}</dd></div>
@@ -85,8 +92,9 @@ function tripDepositSetupHtml() {
     const draft = tripDepositSetup;
     return `<div class="trip-day editing" id="tripDepositCard">
         <div class="trip-day-head">입금 장부 설정</div>
-        <label class="trip-field row"><span>1인 분담금</span><input id="tripDepositTarget" inputmode="numeric" value="${escapeHtml(draft.target)}" maxlength="12" required></label>
-        <div class="trip-hint">총무 본인을 제외하고 송금하는 동반자 이름을 입력합니다.</div>
+        <label class="trip-field row"><span>1인 기본 선납금</span><input id="tripDepositTarget" inputmode="numeric" value="${escapeHtml(draft.base)}" maxlength="12" required></label>
+        <div class="trip-hint">결제 완료 경비를 추가하면 1인 필요액이 자동으로 늘어납니다.</div>
+        <div class="trip-hint">총무 본인을 포함할 수 있습니다. 총무 본인의 부담액은 송금 안내 합계에서 제외됩니다.</div>
         <div class="deposit-list">${draft.members.map((m,i) => `
           <div class="deposit-setup-row">
             <label class="trip-field row"><span>동반자 ${i + 1}</span><input data-deposit-name maxlength="30" value="${escapeHtml(m.name)}" placeholder="이름"></label>
@@ -123,7 +131,7 @@ function editTripDepositSetup() {
     const captain = golfers.includes(trip.payer) ? trip.payer : SCORE_OWNER;
     const members = current ? structuredClone(current.members) : golfers.filter(name => name !== captain).map(tripDepositNewMember);
     if (!current) while (members.length < tripPeople(trip) - 1) members.push(tripDepositNewMember());
-    tripDepositSetup = { tripId: trip.id, before: current, target: String(current?.target || TRIP_DEPOSIT_DEFAULT), members };
+    tripDepositSetup = { tripId: trip.id, before: current, base: String(tripDepositBase(current)), members };
     beginTripEdit('deposit-setup');
     renderTripPage();
     document.getElementById('tripDepositCard')?.scrollIntoView({ block: 'start' });
@@ -131,7 +139,7 @@ function editTripDepositSetup() {
 function readTripDepositSetup() {
     const draft = tripDepositSetup;
     if (!draft || draft.tripId !== tripOpenId || tripEditing !== 'deposit-setup') return null;
-    draft.target = document.getElementById('tripDepositTarget').value;
+    draft.base = document.getElementById('tripDepositTarget').value;
     document.querySelectorAll('[data-deposit-name]').forEach((input,i) => { draft.members[i].name = input.value.trim(); });
     return draft;
 }
@@ -147,15 +155,15 @@ async function saveTripDepositSetup() {
     if (tripDepositSaving) return;
     const draft = readTripDepositSetup();
     if (!draft) return;
-    const target = tripDepositAmount(draft.target);
+    const base = tripDepositAmount(draft.base);
     const members = draft.members.filter(m => m.name || m.entries.length);
-    if (!target || !members.length || members.some(m => !m.name) || new Set(members.map(m => m.name)).size !== members.length) {
-        showToast('분담금과 중복 없는 동반자 이름을 입력해 주세요.');
+    if (!base || !members.length || members.some(m => !m.name) || new Set(members.map(m => m.name)).size !== members.length) {
+        showToast('기본 선납금과 중복 없는 동반자 이름을 입력해 주세요.');
         return;
     }
     await writeTripDeposits(draft.tripId, 'tripDepositSaveSetup', latest => {
         if (!tripValueEqual(latest, draft.before)) return null;
-        return { target, members };
+        return { base, members };
     }, '입금 장부를 설정했습니다.');
 }
 function editTripDepositEntry(memberId) {
@@ -177,11 +185,25 @@ async function saveTripDepositEntry(memberId) {
         return;
     }
     const entry = { id: crypto.randomUUID(), type, amount, on, note };
-    await writeTripDeposits(id, 'tripDepositSaveEntry', latest => {
+    await writeTripDeposits(id, 'tripDepositSaveEntry', (latest, currentTrip) => {
         const member = latest?.members.find(m => m.id === memberId);
-        if (!member || (entry.type !== 'deposit' && entry.amount > tripDepositTotals(member, latest.target).extra)) return null;
+        const target = tripDepositExpectedTarget(costSummary(currentTrip).byStatus.paid, latest);
+        if (!member || (entry.type !== 'deposit' && entry.amount > tripDepositTotals(member, target).extra)) return null;
         return { ...latest, members: latest.members.map(m => m.id === memberId ? {...m, entries:[...m.entries, entry]} : m) };
     }, '거래를 기록했습니다.');
+}
+async function completeTripDeposit(memberId) {
+    const trip = findTrip(tripOpenId);
+    if (!trip || !tripDepositManager(trip) || tripDepositSaving) return;
+    await writeTripDeposits(trip.id, '', (latest, currentTrip) => {
+        const member = latest?.members.find(m => m.id === memberId);
+        if (!member) return null;
+        const target = tripDepositExpectedTarget(costSummary(currentTrip).byStatus.paid, latest);
+        const due = tripDepositTotals(member, target).due;
+        if (!due) return null;
+        const entry = { id: crypto.randomUUID(), type: 'deposit', amount: due, on: kstToday(), note: '추가 분담금' };
+        return { ...latest, members: latest.members.map(m => m.id === memberId ? {...m, entries:[...m.entries, entry]} : m) };
+    }, '입금 완료로 기록했습니다.');
 }
 async function removeLastTripDeposit(memberId, entryId) {
     const id = tripOpenId;
@@ -205,13 +227,16 @@ async function writeTripDeposits(id, buttonId, update, success) {
     tripDepositSaving = true;
     try {
         const saved = await updateLeaguePayload(latest => {
-            if (!Array.isArray(latest.trips) || !latest.trips.some(t => t?.id === id)) return null;
-            const ledger = update(tripDepositLedger(id, latest));
+            const currentTrip = Array.isArray(latest.trips) && latest.trips.find(t => t?.id === id);
+            if (!currentTrip) return null;
+            const ledger = update(tripDepositLedger(id, latest), currentTrip);
             if (!ledger) return null;
+            ledger.base = tripDepositBase(ledger);
+            ledger.target = tripDepositExpectedTarget(costSummary(currentTrip).byStatus.paid, ledger);
             return {
                 ...latest,
                 tripDeposits: { ...latest.tripDeposits, [id]: ledger },
-                tripDepositShares: { ...latest.tripDepositShares, [id]: tripDepositShareSnapshot(ledger) }
+                tripDepositShares: { ...latest.tripDepositShares, [id]: tripDepositShareSnapshot(ledger, currentTrip) }
             };
         });
         if (!saved) { showToast('장부가 변경됐거나 선입금 잔액이 부족합니다. 입력 내용을 확인해 주세요.'); return; }

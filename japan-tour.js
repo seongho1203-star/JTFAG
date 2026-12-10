@@ -52,7 +52,7 @@ function status(text = '', error = false) {
 
 function render() {
     const trip = board?.trip;
-    const shared = trip ? tripSharePayload(trip, board?.deposits) : null;
+    const shared = trip ? tripSharePayload(trip, tripRefreshDepositShare(trip, board?.deposits)) : null;
     const days = shared?.days || [];
     if (days.length) {
         const first = days[0].date, last = days[days.length - 1].date;
@@ -144,12 +144,12 @@ function schedule(shared) {
         detailRow('렌터카 예약번호', t.carRef)
     ].join('');
     const transfer = shared.budget?.transfer;
-    const pay = detailRow('결제 완료 경비 1인분', shared.budget?.toSend) +
-        (transfer ? detailRow('동반자 추가 송금', won(transfer.remaining)) +
-            detailRow('1인 필요액', won(transfer.target) + ' · 기존 입금액 차감') +
-            transfer.members.filter(m => m.due).map(m => detailRow(m.name + (m.name === shared.payer ? ' · 총무 본인' : ''), won(m.due))).join('')
-            : detailRow('송금 상태', shared.budget?.toSend ? '입금 장부 확인 필요' : '')) +
-        detailRow('총무', shared.payer) + detailRow('입금 계좌', shared.account);
+    const pay = transfer ? transfer.remaining
+        ? detailRow('동반자 미입금 합계', won(transfer.remaining)) +
+            transfer.members.filter(m => m.name !== shared.payer && m.due).map(m => detailRow(m.name, won(m.due))).join('') +
+            detailRow('총무', shared.payer) + detailRow('입금 계좌', shared.account)
+        : detailRow('송금 상태', '동반자 전원 입금 완료')
+        : detailRow('1인 송금 기준', shared.budget?.toSend) + detailRow('총무', shared.payer) + detailRow('입금 계좌', shared.account);
     const pack = shared.pack?.length ? card(title('준비물') + '<div class="tags">' +
         shared.pack.map(item => '<span>' + escape(item) + '</span>').join('') + '</div>') : '';
     requestAnimationFrame(() => {
@@ -167,9 +167,9 @@ function schedule(shared) {
     return card('<div class="card-heading">' + title('날짜별 일정') + '<span>날짜를 누르면 펼쳐집니다</span></div>' +
         '<ol class="timeline">' + days + '</ol>') +
         (transport ? card(title('이동 · 렌터카') + '<dl class="budget-stats">' + transport + '</dl>') : '') +
-        tripBudgetCards(shared.budget) + depositCard(board.deposits) +
+        tripBudgetCards(shared.budget) + depositCard(tripRefreshDepositShare(board.trip, board.deposits)) +
         (pay ? card(title('송금 안내') + '<dl class="budget-stats">' + pay + '</dl>' +
-            (shared.account ? '<button type="button" data-action="copy-account">계좌 복사</button>' : '')) : '') +
+            (shared.account && (!transfer || transfer.remaining) ? '<button type="button" data-action="copy-account">계좌 복사</button>' : '')) : '') +
         pack + (shared.memo ? card(title('공통 메모') + line(shared.memo, 'pre muted')) : '');
 }
 
@@ -209,7 +209,7 @@ function depositCard(deposits) {
     const sum = key => members.reduce((total, m) => total + Number(m[key] || 0), 0);
     const total = '<tr class="deposit-total"><th scope="row">합계</th><td>' + won(sum('received')) +
         '</td><td>' + won(sum('due')) + '</td><td>' + won(sum('extra')) + '</td></tr>';
-    return card(title('여행 입금 현황') + line('1인 기본 분담금 ' + won(deposits.target) +
+    return card(title('여행 입금 현황') + line('1인 필요액 ' + won(deposits.target) +
         ' · ' + members.length + '명 중 ' + completed + '명 납부 완료') +
         '<div class="table-scroll"><table class="deposit-table"><thead><tr><th scope="col">동반자</th>' +
         '<th scope="col">누적 입금</th><th scope="col">미입금</th><th scope="col">선입금 잔액</th></tr></thead><tbody>' +

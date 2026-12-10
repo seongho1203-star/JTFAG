@@ -100,7 +100,7 @@ window.golfers = ['', '', '', ''];
 window.formatNumber = function(n){return Number(n).toLocaleString('ko-KR');};
 </script>
 <script src="trip.js"></script>
-<script src="trip-travel.js?rev=send-remaining"></script>
+<script src="trip-travel.js?rev=ledger-auto"></script>
 <script src="trip-gora.js?rev=share-rating"></script>
 <script>
 (async function(){
@@ -178,7 +178,7 @@ window.formatNumber = function(n){return Number(n).toLocaleString('ko-KR');};
     }
     function sum(key){return members.reduce(function(total,m){return total+m[key];},0);}
     var completed=members.filter(function(m){return !m.due;}).length;
-    var lead=node("p","summary deposit-lead"),target=node("span","","1인 기본 분담금 ");
+    var lead=node("p","summary deposit-lead"),target=node("span","","1인 필요액 ");
     target.appendChild(node("b","",won(deposits.target)));
     lead.append(target,node("span","",members.length+"명 중 "+completed+"명 납부 완료"));
     box.appendChild(lead);
@@ -280,20 +280,17 @@ window.formatNumber = function(n){return Number(n).toLocaleString('ko-KR');};
     if(depositStatus)content.appendChild(depositStatus);
     if((d.budget&&d.budget.toSend)||d.payer||d.account){
       var pay=card("💳 송금 안내");
-      if(d.budget&&d.budget.toSend){
-        row(pay,"결제 완료 경비 1인분",d.budget.toSend,"(결제 완료 항목)");
-        var transfer=d.budget.transfer;
-        if(transfer){
-          row(pay,"동반자 추가 송금",Number(transfer.remaining).toLocaleString("ko-KR")+"원");
-          row(pay,"1인 필요액",Number(transfer.target).toLocaleString("ko-KR")+"원","기존 입금액 차감");
-          transfer.members.filter(function(m){return m.due>0;}).forEach(function(m){
-            row(pay,m.name+(m.name===d.payer?" · 총무 본인":""),Number(m.due).toLocaleString("ko-KR")+"원");
+      var transfer=d.budget&&d.budget.transfer;
+      if(transfer){
+        if(transfer.remaining){
+          row(pay,"동반자 미입금 합계",Number(transfer.remaining).toLocaleString("ko-KR")+"원");
+          transfer.members.filter(function(m){return m.name!==d.payer&&m.due>0;}).forEach(function(m){
+            row(pay,m.name,Number(m.due).toLocaleString("ko-KR")+"원");
           });
-        }else row(pay,"송금 상태","입금 장부 확인 필요");
-      }
-      row(pay,"총무",d.payer);
-      row(pay,"입금 계좌",d.account);
-      if(d.account){
+        }else pay.appendChild(node("p","summary","동반자 전원 입금 완료"));
+      }else if(d.budget&&d.budget.toSend)row(pay,"1인 송금 기준",d.budget.toSend);
+      if(!transfer||transfer.remaining){row(pay,"총무",d.payer);row(pay,"입금 계좌",d.account);}
+      if(d.account&&(!transfer||transfer.remaining)){
         var copy=node("button","account-copy","계좌 복사");copy.type="button";
         copy.addEventListener("click",async function(){
           var ok=false;
@@ -368,9 +365,10 @@ window.formatNumber = function(n){return Number(n).toLocaleString('ko-KR');};
     var current=!!location.search;
     var shared=current?await loadCurrentTrip():null;
     var trip=shared?.trip||null;
-    var data=trip?tripSharePayload(trip,shared?.deposits):unpack();
+    var currentDeposits=trip?tripRefreshDepositShare(trip,shared?.deposits):null;
+    var data=trip?tripSharePayload(trip,currentDeposits):unpack();
     if(!data||(data.v!==1&&data.v!==2))throw new Error("missing");
-    render(data,new Map((trip?tripDays(trip):[]).map(function(day){return [day.date,day];})),shared?.deposits);
+    render(data,new Map((trip?tripDays(trip):[]).map(function(day){return [day.date,day];})),currentDeposits||shared?.deposits);
     if(current)document.querySelector('.footer').textContent='이 페이지를 열면 최신 여행 일정이 표시됩니다.';
   }
   catch(e){

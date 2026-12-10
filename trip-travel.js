@@ -636,17 +636,16 @@ function costHtml(trip) {
     const send = s.byStatus.paid;
     const deposits = tripDepositLedger(trip.id);
     const payer = golfers.includes(trip.payer) ? trip.payer : '';
-    const transfer = tripTransferSummary(send, deposits && tripDepositShareSnapshot(deposits), s.people, payer);
+    const transfer = tripTransferSummary(send, deposits && tripDepositShareSnapshot(deposits, trip), s.people, payer);
     const acct = tripAccountText(trip);
     const sendHtml = Object.keys(send).length ? `
             <div class="trip-sub">송금 안내</div>
             <div class="cost-send">
-                <div>결제 완료 경비 · 1인 <b>${moneyText(send, s)}</b></div>
-                ${transfer ? `<div class="cost-send-focus ${transfer.remaining ? '' : 'done'}">동반자 추가 송금 <b>${tripDepositWon(transfer.remaining)}</b></div>
-                    <div class="cost-send-state">1인 필요액 ${tripDepositWon(transfer.target)} · 사전 분담금 500,000원과 결제 완료 경비 기준</div>
-                    <div class="cost-send-members">${transfer.members.map(m => `<span>${escapeHtml(m.name)}${m.name === payer ? ' (총무 본인)' : ''} <b>${tripDepositWon(m.due)}</b></span>`).join('')}</div>`
-                    : '<div class="cost-send-state">입금 장부를 설정하면 이미 납부한 금액을 차감한 추가 송금액이 표시됩니다.</div>'}
-                ${acct ? `<div class="cost-account"><span>${escapeHtml(acct)}</span><button type="button" class="trip-link" onclick="copyTripAccount()">복사</button></div>` : ''}
+                ${transfer ? transfer.remaining ? `<div class="cost-send-focus">동반자 미입금 합계 <b>${tripDepositWon(transfer.remaining)}</b></div>
+                    <div class="cost-send-members">${transfer.members.filter(m => m.name !== payer && m.due).map(m => `<span>${escapeHtml(m.name)} <b>${tripDepositWon(m.due)}</b></span>`).join('')}</div>`
+                    : '<div class="cost-send-focus done">동반자 전원 입금 완료</div>'
+                    : `<div>1인 송금 기준 <b>${moneyText(send, s)}</b></div><div class="cost-send-state">입금 장부를 설정하면 미입금액이 자동 계산됩니다.</div>`}
+                ${acct && (!transfer || transfer.remaining) ? `<div class="cost-account"><span>${escapeHtml(acct)}</span><button type="button" class="trip-link" onclick="copyTripAccount()">복사</button></div>` : ''}
             </div>` : '';
     return `
         <div class="trip-day trip-cost" id="tripCostCard">
@@ -665,13 +664,26 @@ function costHtml(trip) {
 }
 function tripTransferSummary(send, deposits, people, payer) {
     if (!Number.isFinite(Number(send.KRW)) || !send.KRW || deposits?.members?.length !== people) return null;
-    const target = 500000 + Math.round(Number(send.KRW));
+    const target = tripDepositExpectedTarget(send, deposits);
     const members = deposits.members.map(member => {
         const paid = Number(member.received || 0) - Number(member.used || 0) - Number(member.refunded || 0);
         return { name: member.name, paid, due: Math.max(0, target - paid) };
     });
     return { target, members, remaining: members.reduce((sum, member) =>
         sum + (member.name === payer ? 0 : member.due), 0) };
+}
+function tripDepositExpectedTarget(send, deposits) {
+    const base = Number.isFinite(Number(deposits?.base)) && deposits?.base != null
+        ? Number(deposits.base) : 500000;
+    return base + Math.round(Number(send?.KRW || 0));
+}
+function tripRefreshDepositShare(trip, deposits) {
+    if (!Array.isArray(deposits?.members)) return null;
+    const target = tripDepositExpectedTarget(costSummary(trip).byStatus.paid, deposits);
+    return { ...deposits, target, members: deposits.members.map(m => {
+        const balance = Number(m.received || 0) - Number(m.used || 0) - Number(m.refunded || 0);
+        return { ...m, due: Math.max(0, target - balance), extra: Math.max(0, balance - target) };
+    }) };
 }
 function editTripCosts() {
     const trip = findTrip(tripOpenId);
@@ -1137,7 +1149,8 @@ function tripSharePayload(trip, deposits) {
     const cost = costSummary(trip);
     const costs = cost.items.filter(c => c.title || c.amt);
     const exchange = tripExchangeEstimate(cost, tripPreExchange(trip));
-    const transfer = tripTransferSummary(cost.byStatus.paid, deposits, cost.people, trip.payer);
+    const currentDeposits = tripRefreshDepositShare(trip, deposits);
+    const transfer = tripTransferSummary(cost.byStatus.paid, currentDeposits, cost.people, trip.payer);
     return {
         v: 2, title: trip.title || '여행', kind: tripKind(trip),
         days, memo: trip.memo || '', pack: tripPack(trip),
