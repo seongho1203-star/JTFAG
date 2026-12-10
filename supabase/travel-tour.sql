@@ -1,4 +1,4 @@
--- Standalone tournament. No reads or writes to the league tables.
+-- Standalone tournament with a read-only view of the linked JTFAG trip.
 begin;
 
 create schema if not exists travel_tour;
@@ -39,7 +39,18 @@ as $$
     'predictions', coalesce((
       select jsonb_object_agg(p.player, p.strokes)
       from travel_tour.prediction p where p.join_hash = b.join_hash
-    ), '{}'::jsonb)
+    ), '{}'::jsonb),
+    'trip', (
+      select t.value
+      from public.jtfag_league l
+      cross join lateral jsonb_array_elements(l.payload->'trips') t(value)
+      where l.id = 1 and t.value->>'id' = b.content->>'sourceTripId'
+      limit 1
+    ),
+    'deposits', (
+      select l.payload->'tripDepositShares'->(b.content->>'sourceTripId')
+      from public.jtfag_league l where l.id = 1
+    )
   )
   from travel_tour.board b
   where length(p_join) = 48
@@ -101,4 +112,11 @@ revoke all on function public.travel_tour_manage(text, text, integer, jsonb) fro
 grant execute on function public.travel_tour_read(text) to anon;
 grant execute on function public.travel_tour_predict(text, integer, integer) to anon;
 grant execute on function public.travel_tour_manage(text, text, integer, jsonb) to anon;
+
+-- Bind the existing Japan tour to its source trip. Keep older tournament records intact.
+update travel_tour.board
+set content = jsonb_set(content, '{sourceTripId}', to_jsonb('trip-mxcoux4gpb2'::text), true),
+    revision = revision + 1
+where join_hash = '426aa88618fb57b67c67d7b41aa1741520b2e25b9461925c91408114bc087ff2'
+  and content->>'sourceTripId' is distinct from 'trip-mxcoux4gpb2';
 commit;
