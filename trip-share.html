@@ -282,7 +282,7 @@ window.formatNumber = function(n){return Number(n).toLocaleString('ko-KR');};
       var pay=card("💳 송금 안내");
       if(d.budget&&d.budget.toSend){
         row(pay,"결제 완료 경비 1인분",d.budget.toSend,"(결제 완료 항목)");
-        row(pay,"송금 상태",d.budget.sendReceived?"전원 입금 완료 · 미입금 0원":"입금 확인 전");
+        row(pay,"송금 상태",d.budget.sendReceived?"입금 장부 기준 "+Number(d.budget.sendTarget).toLocaleString("ko-KR")+"원 전원 완료 · 미입금 0원":"입금 장부 확인 필요");
       }
       row(pay,"총무",d.payer);
       row(pay,"입금 계좌",d.account);
@@ -361,7 +361,7 @@ window.formatNumber = function(n){return Number(n).toLocaleString('ko-KR');};
     var current=!!location.search;
     var shared=current?await loadCurrentTrip():null;
     var trip=shared?.trip||null;
-    var data=trip?tripSharePayload(trip):unpack();
+    var data=trip?tripSharePayload(trip,shared?.deposits):unpack();
     if(!data||(data.v!==1&&data.v!==2))throw new Error("missing");
     render(data,new Map((trip?tripDays(trip):[]).map(function(day){return [day.date,day];})),shared?.deposits);
     if(current)document.querySelector('.footer').textContent='이 페이지를 열면 최신 여행 일정이 표시됩니다.';

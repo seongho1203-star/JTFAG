@@ -52,7 +52,7 @@ function status(text = '', error = false) {
 
 function render() {
     const trip = board?.trip;
-    const shared = trip ? tripSharePayload(trip) : null;
+    const shared = trip ? tripSharePayload(trip, board?.deposits) : null;
     const days = shared?.days || [];
     if (days.length) {
         const first = days[0].date, last = days[days.length - 1].date;
@@ -144,7 +144,7 @@ function schedule(shared) {
         detailRow('렌터카 예약번호', t.carRef)
     ].join('');
     const pay = detailRow('결제 완료 경비 1인분', shared.budget?.toSend) +
-        detailRow('송금 상태', shared.budget?.toSend ? shared.budget.sendReceived ? '전원 입금 완료 · 미입금 0원' : '입금 확인 전' : '') +
+        detailRow('송금 상태', shared.budget?.toSend ? shared.budget.sendReceived ? `입금 장부 기준 ${won(shared.budget.sendTarget)} 전원 완료 · 미입금 0원` : '입금 장부 확인 필요' : '') +
         detailRow('총무', shared.payer) + detailRow('입금 계좌', shared.account);
     const pack = shared.pack?.length ? card(title('준비물') + '<div class="tags">' +
         shared.pack.map(item => '<span>' + escape(item) + '</span>').join('') + '</div>') : '';
