@@ -1303,6 +1303,8 @@ input.course-input { background-color: var(--input-bg); border-color: var(--card
 .cost-badge.plan { background: #fff4e5; color: #b45309; }
 .cost-send { margin-top: 4px; font-size: 0.8rem; color: var(--text-main); line-height: 1.5; }
 .cost-send small { color: var(--text-sub); font-size: 0.68rem; }
+.cost-send-state { margin: 3px 0; color: var(--text-sub); font-weight: 700; }
+.cost-send-state.done { color: var(--accent-green, #1f6b45); }
 .cost-account { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 4px; padding: 4px 4px 4px 10px; border-radius: 8px; background: #f6f6f3; font-weight: 700; word-break: keep-all; overflow-wrap: anywhere; }
 .cost-edit { margin-top: 6px; padding: 6px; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
 .cost-form { margin: 0; padding: 0; min-inline-size: 0; border: 0; }

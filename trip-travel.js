@@ -634,12 +634,15 @@ function costHtml(trip) {
             </div>`;
     }).join('');
     const send = s.byStatus.paid;
+    const sendReceived = tripSendReceived(trip, send);
     const payer = golfers.includes(trip.payer) ? trip.payer : '';
     const acct = tripAccountText(trip);
     const sendHtml = Object.keys(send).length ? `
             <div class="trip-sub">송금 안내</div>
             <div class="cost-send">
-                <div>${payer ? `총무 <b>${escapeHtml(payer)}</b>에게 ` : ''}1인 <b>${moneyText(send, s)}</b> 송금 <small>(결제 완료 항목)</small></div>
+                <div>결제 완료 경비 · 1인 <b>${moneyText(send, s)}</b></div>
+                <div class="cost-send-state ${sendReceived ? 'done' : ''}">${sendReceived ? '전원 입금 완료 · 미입금 0원' : '송금 대상 · 입금 확인 전'}</div>
+                ${tripDepositManager(trip) ? `<button type="button" class="trip-link" onclick="toggleTripSendReceived('${trip.id}')">${sendReceived ? '입금 완료 취소' : '전원 입금 완료 처리'}</button>` : ''}
                 ${acct ? `<div class="cost-account"><span>${escapeHtml(acct)}</span><button type="button" class="trip-link" onclick="copyTripAccount()">복사</button></div>` : ''}
             </div>` : '';
     return `
@@ -656,6 +659,20 @@ function costHtml(trip) {
             ${sendHtml}
             <div class="trip-actions light"><button type="button" class="trip-link" onclick="editTripCosts()">입력</button></div>
         </div>`;
+}
+function tripSendReceived(trip, send) {
+    return !!(trip.sendReceived && trip.sendReceived.amounts === JSON.stringify(send) && Object.keys(send).length);
+}
+async function toggleTripSendReceived(id) {
+    const trip = findTrip(id);
+    if (!trip || !tripDepositManager(trip)) return;
+    const send = costSummary(trip).byStatus.paid;
+    if (!Object.keys(send).length) return;
+    const received = tripSendReceived(trip, send);
+    if (await editTrip(t => {
+        if (received) delete t.sendReceived;
+        else t.sendReceived = { amounts: JSON.stringify(send), on: kstToday() };
+    }, received ? '입금 완료 표시를 취소했습니다.' : '전원 입금 완료로 표시했습니다.')) renderTripPage();
 }
 function editTripCosts() {
     const trip = findTrip(tripOpenId);
@@ -1135,6 +1152,7 @@ function tripSharePayload(trip) {
             people: cost.people, perPerson: moneyText(cost.total, cost),
             exchange,
             toSend: Object.keys(cost.byStatus.paid).length ? moneyText(cost.byStatus.paid, cost) : '',
+            sendReceived: tripSendReceived(trip, cost.byStatus.paid),
             items: costs.map(c => ({
                 name: costLabel(c), amount: moneyText({ [c.cur]: costShare(c, cost.people) }), status: COST_STATUS[c.status],
                 receipts: costItemReceipts(c)

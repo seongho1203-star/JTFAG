@@ -144,6 +144,7 @@ function schedule(shared) {
         detailRow('렌터카 예약번호', t.carRef)
     ].join('');
     const pay = detailRow('결제 완료 경비 1인분', shared.budget?.toSend) +
+        detailRow('송금 상태', shared.budget?.toSend ? shared.budget.sendReceived ? '전원 입금 완료 · 미입금 0원' : '입금 확인 전' : '') +
         detailRow('총무', shared.payer) + detailRow('입금 계좌', shared.account);
     const pack = shared.pack?.length ? card(title('준비물') + '<div class="tags">' +
         shared.pack.map(item => '<span>' + escape(item) + '</span>').join('') + '</div>') : '';

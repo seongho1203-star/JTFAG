@@ -44,21 +44,6 @@ main { padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
 .hole-scores { padding: 8px 0; }
 .hole-scores .table-scroll th, .hole-scores .table-scroll td { min-width: 62px; text-align: center; }
 .hole-scores .table-scroll th:first-child { position: sticky; left: 0; z-index: 1; min-width: 86px; text-align: left; background: white; }
-.event-title { flex: 1; min-width: 0; }
-.event-state { color: var(--muted); font-size: .74rem; font-weight: 600; white-space: nowrap; }
-.event-card > summary::after { margin-left: 3px; }
-.tour-score-card { margin-top: 12px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
-.tour-score-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 8px 11px; background: var(--pale); color: var(--accent); font-size: .8rem; }
-.tour-score-heading span { color: var(--muted); font-size: .7rem; font-weight: 550; text-align: right; }
-.tour-score-row { display: grid; grid-template-columns: 24px minmax(0,1fr) auto auto; align-items: center; gap: 8px; padding: 9px 10px; font-variant-numeric: tabular-nums; }
-.tour-score-row + .tour-score-row { border-top: 1px solid var(--line); }
-.tour-score-row.mine { background: #f3f7fd; }
-.tour-score-rank { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--pale); color: var(--accent); font-size: .76rem; font-weight: 800; }
-.tour-score-name { min-width: 0; font-size: .9rem; }
-.tour-score-total { font-size: 1rem; white-space: nowrap; }
-.tour-score-total small { margin-left: 1px; font-size: .7rem; color: var(--muted); }
-.tour-score-marks { min-width: 86px; color: var(--muted); font-size: .72rem; text-align: right; white-space: nowrap; }
-@media (max-width: 360px) { .tour-score-row { gap: 5px; padding-inline: 7px; } .tour-score-marks { min-width: 76px; font-size: .68rem; } }
 h1, h2, h3, p, dl, dd { margin: 0; }
 h2 { font-size: 1rem; font-weight: 800; line-height: 1.4; letter-spacing: -.025em; }
 h3 { font-size: .92rem; }

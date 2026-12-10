@@ -100,7 +100,7 @@ window.golfers = ['', '', '', ''];
 window.formatNumber = function(n){return Number(n).toLocaleString('ko-KR');};
 </script>
 <script src="trip.js"></script>
-<script src="trip-travel.js?rev=receipts"></script>
+<script src="trip-travel.js?rev=send-received"></script>
 <script src="trip-gora.js?rev=share-rating"></script>
 <script>
 (async function(){
@@ -280,7 +280,10 @@ window.formatNumber = function(n){return Number(n).toLocaleString('ko-KR');};
     if(depositStatus)content.appendChild(depositStatus);
     if((d.budget&&d.budget.toSend)||d.payer||d.account){
       var pay=card("💳 송금 안내");
-      if(d.budget&&d.budget.toSend)row(pay,depositStatus?"결제 완료 경비 1인분":"1인 입금액",d.budget.toSend,"(결제 완료 항목)");
+      if(d.budget&&d.budget.toSend){
+        row(pay,"결제 완료 경비 1인분",d.budget.toSend,"(결제 완료 항목)");
+        row(pay,"송금 상태",d.budget.sendReceived?"전원 입금 완료 · 미입금 0원":"입금 확인 전");
+      }
       row(pay,"총무",d.payer);
       row(pay,"입금 계좌",d.account);
       if(d.account){
