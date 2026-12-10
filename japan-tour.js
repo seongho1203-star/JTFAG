@@ -457,15 +457,16 @@ $('gear').addEventListener('click', () => {
 });
 $('pin-form').addEventListener('submit', async e => {
     e.preventDefault();
-    const pin = e.currentTarget.elements.pin.value;
-    const button = e.currentTarget.querySelector('button');
+    const form = e.currentTarget;
+    const pin = form.elements.pin.value;
+    const button = form.querySelector('button');
     button.disabled = true;
     try {
         const result = await rpc('manage', { p_owner: pin });
         if (!result) throw new Error('운영 비밀번호가 일치하지 않습니다.');
         ownerKey = pin;
         admin = result;
-        e.currentTarget.reset();
+        form.reset();
         render();
         status('운영 설정을 열었습니다.');
     } catch (err) { status(err.message, true); }
@@ -529,6 +530,7 @@ $('operator-content').addEventListener('submit', handleSubmit);
 async function handleSubmit(e) {
     e.preventDefault();
     const form = e.target;
+    const submitMode = e.submitter?.value;
     const buttons = [...form.querySelectorAll('button')];
     buttons.forEach(button => { button.disabled = true; });
     try {
@@ -547,11 +549,11 @@ async function handleSubmit(e) {
         if (!admin) return;
         if (form.dataset.form === 'scan') {
             const day = Number(form.elements.day.value);
+            const secondFront = form.elements.front2.files[0], secondBack = form.elements.back2.files[0];
+            if (Boolean(secondFront) !== Boolean(secondBack)) throw new Error('2조 전반·후반 사진을 모두 선택해 주세요.');
             status('전·후반 사진을 업로드하고 있습니다…');
             const front = await uploadScanImage(form.elements.front.files[0], day, 'out');
             const back = await uploadScanImage(form.elements.back.files[0], day, 'in');
-            const secondFront = form.elements.front2.files[0], secondBack = form.elements.back2.files[0];
-            if (Boolean(secondFront) !== Boolean(secondBack)) throw new Error('2조 전반·후반 사진을 모두 선택해 주세요.');
             const front2 = secondFront ? await uploadScanImage(secondFront, day, 'out2') : null;
             const back2 = secondBack ? await uploadScanImage(secondBack, day, 'in2') : null;
             if (!await rpc('scan_submit', { p_owner: ownerKey, p_day: day, p_front: front, p_back: back,
@@ -564,7 +566,7 @@ async function handleSubmit(e) {
                 headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY } }).catch(() => {});
             return;
         }
-        const content = updateContent(form, e.submitter?.value === 'publish');
+        const content = updateContent(form, submitMode === 'publish');
         const result = await rpc('manage', {
             p_owner: ownerKey, p_revision: admin.revision, p_content: content
         });
@@ -576,7 +578,7 @@ async function handleSubmit(e) {
         admin = result;
         await refresh();
         render();
-        status(e.submitter?.value === 'publish' ? '결과를 확정했습니다.' : '저장했습니다.');
+        status(submitMode === 'publish' ? '결과를 확정했습니다.' : '저장했습니다.');
     } catch (err) {
         status(err.message, true);
         $('status').scrollIntoView({ block: 'nearest' });
