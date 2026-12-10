@@ -661,7 +661,7 @@ function costHtml(trip) {
         </div>`;
 }
 function tripSendReceived(send, deposits, people) {
-    return !!(deposits?.members?.length === people && deposits.target === 500000 + send.KRW &&
+    return !!(deposits?.members?.length === people && Number(deposits.target) === 500000 + Math.round(Number(send.KRW)) &&
         deposits.members.every(member => member.due === 0));
 }
 function editTripCosts() {
