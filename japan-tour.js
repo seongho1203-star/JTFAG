@@ -505,7 +505,7 @@ async function signInOwner(credentials) {
     admin = verified;
     ownerKey = credentials.owner;
     player = board.roster.indexOf('신성호') + 1;
-    view = 'competition';
+    view = 'schedule';
     localStorage.setItem(ownerStorage, JSON.stringify(credentials));
     return true;
 }
