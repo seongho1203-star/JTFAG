@@ -91,9 +91,15 @@ function render() {
         button.setAttribute('aria-pressed', String(button.dataset.view === view)));
     const panel = $('view');
     const scheduleState = Array.from(panel.querySelectorAll('.day-item'), el => el.open);
+    const eventState = Array.from(panel.querySelectorAll('.event-card'), el => el.open);
+    const holeState = Array.from(panel.querySelectorAll('.hole-scores'), el => el.open);
     panel.innerHTML = view === 'competition' ? competition() : schedule(shared);
     if (scheduleState.length) {
         panel.querySelectorAll('.day-item').forEach((el, i) => { el.open = scheduleState[i]; });
+    }
+    if (eventState.length) {
+        panel.querySelectorAll('.event-card').forEach((el, i) => { el.open = eventState[i]; });
+        panel.querySelectorAll('.hole-scores').forEach((el, i) => { el.open = holeState[i]; });
     }
 }
 
@@ -270,6 +276,26 @@ function roundScorecard(round) {
         table(headers, rows) + '</details>';
 }
 
+function roundResults(round, handicaps) {
+    const ranked = round.scores.map((score, i) => ({ i, score, gross: scoreSum(score),
+        net: scoreSum(score) - (handicaps[i] ?? 0) }))
+        .sort((a, b) => a.net - b.net || a.gross - b.gross || a.i - b.i);
+    let rank = 0;
+    const rows = ranked.map((entry, index) => {
+        if (!index || entry.net !== ranked[index - 1].net) rank = index + 1;
+        const pars = Array.isArray(round.pars) ? entry.score.holes.filter((n, h) => n === round.pars[h]).length : null;
+        return '<div class="tour-score-row' + (entry.i + 1 === player ? ' mine' : '') + '">' +
+            '<span class="tour-score-rank">' + rank + '</span>' +
+            '<strong class="tour-score-name">' + escape(playerName(entry.i)) + '</strong>' +
+            '<b class="tour-score-total">' + entry.gross + '<small>타</small></b>' +
+            '<span class="tour-score-marks">버디 ' + entry.score.birdies +
+            (pars == null ? '' : ' · 파 ' + pars) + '</span></div>';
+    }).join('');
+    return '<div class="tour-score-card"><div class="tour-score-heading"><b>라운드 결과</b><span>' +
+        (handicaps.every(v => v != null) ? '핸디 적용 순위 · 타수는 실제 타수' : '실제 타수 순위') +
+        '</span></div>' + rows + '</div>' + roundScorecard(round);
+}
+
 function competition() {
     const { rounds, handicaps, awards } = board.content;
     const firstGuess = board.predictions[player];
@@ -291,14 +317,15 @@ function competition() {
     const winners = eventNames.map((name, i) => {
         const round = rounds[i + 1];
         const winner = eventWinner(i, rounds, handicaps, board.predictions);
-        return '<details class="event-card"' + (i === 0 ? ' open' : '') + '><summary><span class="event-day">' +
-            (i + 1) + '일차</span><span>' + name + '</span></summary>' + line(eventRules[i]) + (i === 0 ? prediction : '') +
-            (round ? table(['참가자','총타수','버디'], round.scores.map((r, index) =>
-                [playerName(index), scoreSum(r) + '타', r.birdies + '개'])) + roundScorecard(round) : '') +
+        return '<details class="event-card"><summary><span class="event-day">' +
+            (i + 1) + '일차</span><span class="event-title">' + name + '</span><span class="event-state">' +
+            (round ? '스코어 보기' : '결과 대기') + '</span></summary>' + line(eventRules[i]) +
+            (round ? roundResults(round, handicaps) : line('스코어 등록 전입니다.')) +
             (winner ? line('우승 · ' + winner, 'day') : '') + '</details>';
     }).join('');
     return card(title('투어 종합 순위') + line('핸디 적용 순위별 6~1점 · 동점은 해당 순위의 점수 평균') +
-        leaderboard) + winners + card(title('종합 및 특별시상') +
+        leaderboard) + (!rounds[1] ? card(title('1일차 타수 예측') + prediction) : '') +
+        winners + card(title('종합 및 특별시상') +
         line(awards || '투어 챔피언 · 버디왕 · 예언가상 · 발전왕 · 베스트 커플상 · 명랑골퍼상 · 오뚝이상 · 행운상', 'pre') +
         line('이벤트 회비(안) 1인 50,000원 · 총 300,000원')) +
         '';
