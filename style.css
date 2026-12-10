@@ -1305,6 +1305,12 @@ input.course-input { background-color: var(--input-bg); border-color: var(--card
 .cost-send small { color: var(--text-sub); font-size: 0.68rem; }
 .cost-send-state { margin: 3px 0; color: var(--text-sub); font-weight: 700; }
 .cost-send-state.done { color: var(--accent-green, #1f6b45); }
+.cost-send-focus { margin-top: 5px; color: var(--text-main); font-weight: 800; }
+.cost-send-focus b { color: var(--primary-gold); }
+.cost-send-focus.done b { color: var(--accent-green, #1f6b45); }
+.cost-send-members { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 8px; margin: 5px 0; font-size: .72rem; }
+.cost-send-members span { display: flex; justify-content: space-between; gap: 4px; white-space: nowrap; }
+.cost-send-members b { font-variant-numeric: tabular-nums; }
 .cost-account { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 4px; padding: 4px 4px 4px 10px; border-radius: 8px; background: #f6f6f3; font-weight: 700; word-break: keep-all; overflow-wrap: anywhere; }
 .cost-edit { margin-top: 6px; padding: 6px; border: 1px solid var(--line); border-radius: 9px; background: #fff; }
 .cost-form { margin: 0; padding: 0; min-inline-size: 0; border: 0; }

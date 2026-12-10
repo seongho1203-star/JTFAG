@@ -143,8 +143,12 @@ function schedule(shared) {
         detailRow('보험', t.carIns === 'yes' ? '가입' : t.carIns === 'no' ? '미가입' : ''),
         detailRow('렌터카 예약번호', t.carRef)
     ].join('');
+    const transfer = shared.budget?.transfer;
     const pay = detailRow('결제 완료 경비 1인분', shared.budget?.toSend) +
-        detailRow('송금 상태', shared.budget?.toSend ? shared.budget.sendReceived ? `입금 장부 기준 ${won(shared.budget.sendTarget)} 전원 완료 · 미입금 0원` : '입금 장부 확인 필요' : '') +
+        (transfer ? detailRow('동반자 추가 송금', won(transfer.remaining)) +
+            detailRow('1인 필요액', won(transfer.target) + ' · 기존 입금액 차감') +
+            transfer.members.filter(m => m.due).map(m => detailRow(m.name + (m.name === shared.payer ? ' · 총무 본인' : ''), won(m.due))).join('')
+            : detailRow('송금 상태', shared.budget?.toSend ? '입금 장부 확인 필요' : '')) +
         detailRow('총무', shared.payer) + detailRow('입금 계좌', shared.account);
     const pack = shared.pack?.length ? card(title('준비물') + '<div class="tags">' +
         shared.pack.map(item => '<span>' + escape(item) + '</span>').join('') + '</div>') : '';
