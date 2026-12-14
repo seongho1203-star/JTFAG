@@ -152,7 +152,29 @@ details[open] > summary::after { transform: rotate(45deg); }
 .hole-scores summary { color: var(--accent); font-size: .86rem; }
 #predict-form button { font-size: .87rem; }
 #operator-content input[readonly] { color: var(--accent); background: var(--pale); }
-#operator-content [data-form="round"] .row label:last-child { flex: 0 0 64px; }
+#operator-content [data-form="round"] .row label:not(:first-child) { flex: 0 0 55px; }
+#operator-content [data-form="round"] .row input[type="number"] { text-align: center; padding-inline: 3px; }
+.award-tools { padding: 12px 0; border-bottom: 1px solid var(--line); }
+.awards { scroll-margin-top: 116px; font-variant-numeric: tabular-nums; }
+.awards .game-heading > span {
+    color: var(--accent); background: var(--pale); border-radius: 7px;
+    padding: 3px 8px; font-size: .76rem; font-weight: 750;
+}
+.award-list { margin-block: 10px 8px; }
+.award-list > div {
+    display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px;
+    align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line);
+}
+.award-list > div:first-child {
+    padding: 10px; background: var(--pale); color: var(--accent); border-radius: 10px; border: 0;
+}
+.award-list dt { font-size: .9rem; letter-spacing: -.02em; font-weight: 750; }
+.award-list dd { text-align: right; }
+.award-rule { font-size: .81rem; font-weight: 550; color: var(--muted); }
+.award-result { display: flex; justify-content: flex-end; align-items: center; gap: 8px; flex-wrap: wrap; }
+.award-result strong { color: var(--accent); font-size: .92rem; line-height: 1.5; }
+.award-result span { font-weight: 650; color: var(--muted); font-size: .8rem; white-space: nowrap; }
+.award-button { width: 100%; margin-top: 10px; min-height: 42px; font-size: .92rem; }
 @media (max-width: 360px) {
     .game-winner, .event-card > summary { gap: 6px; }
     .game-winner { padding: 7px; }

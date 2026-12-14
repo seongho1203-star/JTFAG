@@ -134,7 +134,83 @@ const TourEvents = (() => {
         }
     }
 
-    return { results, prepare, hiddenHoles, validHoles, gross };
+    // 사진 판독과 직접 입력 모두 홀별 파가 있으면 원본 타수로 다시 집계한다.
+    function marks(score, pars) {
+        if (!validHoles(pars, 3, 6)) return { birdies: score.birdies, parCount: score.parCount };
+        return {
+            birdies: score.holes.filter((n, i) => n === pars[i] - 1).length,
+            parCount: score.holes.filter((n, i) => n === pars[i]).length
+        };
+    }
+
+    function awards(board, state = results(board)) {
+        const { roster, content, scans = [] } = board;
+        const { rounds, games } = state;
+        const days = Object.keys(rounds);
+        const missing = days.filter(day => rounds[day].scores.some(score => {
+            const { birdies, parCount } = marks(score, rounds[day].pars);
+            return !Number.isInteger(birdies) || !Number.isInteger(parCount) ||
+                birdies < 0 || parCount < 0 || birdies + parCount > 18;
+        }));
+        const pending = scans.some(s => s.status === '대기');
+        const complete = days.length === 4 && !missing.length && !!games[2];
+        const announcement = content.awardAnnouncement;
+        const announced = complete && Array.isArray(announcement?.drawOrder);
+        const status = { days: days.length, missing, pending, announced, ready: complete && !pending };
+        if (!complete) return status;
+
+        const totals = roster.map((_, index) => {
+            let strokes = 0, birdies = 0, pars = 0;
+            for (const round of Object.values(rounds)) {
+                const score = round.scores[index];
+                const counts = marks(score, round.pars);
+                strokes += gross(score);
+                birdies += counts.birdies;
+                pars += counts.parCount;
+            }
+            return { index, strokes, birdies, pars };
+        });
+        function best(field, select) {
+            const value = select(...totals.map(p => p[field]));
+            // 버디나 파가 한 개도 없으면 전원을 수상자로 간주하지 않는다.
+            const members = totals.filter(p => value > 0 && p[field] === value).map(p => p.index);
+            return { members, value };
+        }
+        const daily = day => ({
+            members: games[day].winners.flatMap(w => w.members),
+            value: games[day].winners[0]?.value
+        });
+        const prizes = {
+            champion: best('strokes', Math.min),
+            birdies: best('birdies', Math.max),
+            defense: best('pars', Math.max),
+            prophet: daily(1),
+            couple: daily(2),
+            cheerful: best('strokes', Math.max)
+        };
+        const recipients = new Set(Object.values(prizes).flatMap(p => p.members));
+        const eligible = roster.filter((_, i) => !recipients.has(i));
+        const lucky = announced && announcement.drawOrder.find(name => eligible.includes(name));
+        prizes.luck = { members: lucky ? [roster.indexOf(lucky)] : [] };
+        return { ...status, prizes, eligible };
+    }
+
+    // 최초 발표 때만 무작위 순서를 저장한다. 정정 후에도 기존 당첨자가
+    // 미수상자이면 유지하고, 다른 상을 받게 된 경우에만 다음 후보로 넘어간다.
+    function announce(board) {
+        const { ready, announced, eligible } = awards(board);
+        if (announced || !ready) return null;
+        const drawOrder = board.roster.slice();
+        for (let i = drawOrder.length - 1; i > 0; i--) {
+            const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1);
+            [drawOrder[i], drawOrder[j]] = [drawOrder[j], drawOrder[i]];
+        }
+        const first = drawOrder.findIndex(name => eligible.includes(name));
+        if (first > 0) drawOrder.unshift(...drawOrder.splice(first, 1));
+        return { drawOrder };
+    }
+
+    return { results, prepare, hiddenHoles, validHoles, gross, marks, awards, announce };
 })();
 
 if (typeof module !== 'undefined') module.exports = TourEvents;
