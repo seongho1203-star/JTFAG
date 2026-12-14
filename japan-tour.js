@@ -14,6 +14,7 @@ let ownerKey, operatorOpen = false;
 const playerStorage = 'japan-tour-player:' + joinKey;
 let player = Number(localStorage.getItem(playerStorage));
 let board, admin, view = 'schedule';
+let readVersion = 0;
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -30,9 +31,9 @@ const input = (name, value, attrs = '') =>
     '<input name="' + name + '" value="' + escape(value) + '" ' + attrs + '>';
 const textarea = (name, value, rows = 3) =>
     '<textarea name="' + name + '" rows="' + rows + '" maxlength="1500">' + escape(value) + '</textarea>';
-const table = (headers, rows) => '<div class="table-scroll"><table><thead><tr>' +
+const table = (headers, rows, winnerCount = 0) => '<div class="table-scroll"><table><thead><tr>' +
     headers.map(h => '<th scope="col">' + escape(h) + '</th>').join('') + '</tr></thead><tbody>' +
-    rows.map(row => '<tr>' + row.map((v, i) => i ? '<td>' + escape(v) + '</td>' :
+    rows.map((row, n) => (n < winnerCount ? '<tr class="winner-row">' : '<tr>') + row.map((v, i) => i ? '<td>' + escape(v) + '</td>' :
         '<th scope="row">' + escape(v) + '</th>').join('') + '</tr>').join('') + '</tbody></table></div>';
 
 async function rpc(action, args = {}) {
@@ -92,14 +93,17 @@ function render() {
     const panel = $('view');
     const scheduleState = Array.from(panel.querySelectorAll('.day-item'), el => el.open);
     const eventState = Array.from(panel.querySelectorAll('.event-card'), el => el.open);
-    const holeState = Array.from(panel.querySelectorAll('.hole-scores'), el => el.open);
+    const holeState = Array.from(panel.querySelectorAll('.event-card'), el => !!el.querySelector('.hole-scores')?.open);
     panel.innerHTML = view === 'competition' ? competition() : schedule(shared);
     if (scheduleState.length) {
         panel.querySelectorAll('.day-item').forEach((el, i) => { el.open = scheduleState[i]; });
     }
     if (eventState.length) {
-        panel.querySelectorAll('.event-card').forEach((el, i) => { el.open = eventState[i]; });
-        panel.querySelectorAll('.hole-scores').forEach((el, i) => { el.open = holeState[i]; });
+        panel.querySelectorAll('.event-card').forEach((el, i) => {
+            el.open = eventState[i];
+            const holes = el.querySelector('.hole-scores');
+            if (holes) holes.open = holeState[i];
+        });
     }
 }
 
@@ -216,42 +220,16 @@ function depositCard(deposits) {
         rows + '</tbody><tfoot>' + total + '</tfoot></table></div>');
 }
 
-const eventNames = ['골프 예언가', '행운의 3홀', '랜덤 커플 대항전', '최후의 챔피언'];
+const eventNames = ['골프 예언가', '커플 대항전', '신페리오', '남녀 대항전'];
 const eventRules = [
-    '1일차 실제 타수와 예상 타수의 차이가 가장 작은 사람이 우승합니다.',
-    '추첨한 3개 홀의 합산 타수에 개인 핸디의 3/18을 반영합니다.',
-    '추첨으로 정한 두 사람의 핸디 적용 타수를 합산합니다.',
-    '4일차 타수에서 본인의 1~3일차 평균 타수를 뺀 값이 가장 낮은 사람이 우승합니다.'
+    '예상 타수와 실제 타수의 차이가 가장 작은 사람이 우승합니다. 미제출자는 제외합니다.',
+    '1일차 실제 타수로 남자 1위와 여자 3위, 2위와 2위, 3위와 1위를 짝짓습니다. 2일차 합산 타수가 가장 낮은 팀이 우승합니다.',
+    '전·후반 6홀씩 총 12홀(파 합계 48)을 추첨합니다. 실제 타수에서 신페리오 핸디를 뺀 네트 타수가 가장 낮은 사람이 우승합니다.',
+    '남자 3명과 여자 3명이 한 팀씩 구성합니다. 4일차 실제 타수 합계가 가장 낮은 팀이 우승합니다.'
 ];
-const scoreSum = row => row.holes.reduce((sum, strokes) => sum + strokes, 0);
+const scoreSum = TourEvents.gross;
 const playerName = index => board.roster[index];
-const minimum = (scores, renderEntry) => {
-    if (!scores.length) return '';
-    const best = Math.min(...scores.map(s => s[1]));
-    return scores.filter(s => Math.abs(s[1] - best) < 1e-8).map(s => renderEntry(s[0])).join(' · ');
-};
-
-function eventWinner(day, rounds, handicaps, predictions) {
-    const round = rounds[day + 1];
-    if (!round) return '';
-    const golfers = round.scores.map((_, i) => i);
-    const totals = round.scores.map(scoreSum);
-    if (day === 0) return minimum(golfers.filter(i => predictions[i + 1] != null).map(i =>
-        [i, Math.abs(totals[i] - predictions[i + 1])]), playerName);
-    if (day === 1 && round.draw.length === 3 && handicaps.every(v => v != null)) {
-        return minimum(golfers.map(i => [i, round.draw.reduce(
-            (sum, hole) => sum + round.scores[i].holes[hole - 1], 0) - handicaps[i] / 6]), playerName);
-    }
-    if (day === 2 && round.pairs.length === 3 && handicaps.every(v => v != null)) {
-        return minimum(round.pairs.map(pair => [pair, pair.reduce(
-            (sum, i) => sum + totals[i] - handicaps[i], 0)]), pair => pair.map(playerName).join(' · '));
-    }
-    if (day === 3 && [1, 2, 3].every(i => rounds[i])) {
-        return minimum(golfers.map(i => [i, Math.round((totals[i] * 3 -
-            [1, 2, 3].reduce((sum, d) => sum + scoreSum(rounds[d].scores[i]), 0)))]), playerName);
-    }
-    return '';
-}
+const teamNames = team => team.members.map(playerName).join(' · ');
 
 function standings(rounds, handicaps) {
     const players = handicaps.map((_, i) => ({ i, points: 0, birdies: 0 }));
@@ -297,54 +275,118 @@ function roundResults(round, handicaps) {
             (pars == null ? '' : ' · 파 ' + pars) + '</span></div>';
     }).join('');
     return '<div class="tour-score-card"><div class="tour-score-heading"><b>라운드 결과</b><span>' +
-        (handicaps.every(v => v != null) ? '핸디 적용 순위 · 타수는 실제 타수' : '실제 타수 순위') +
+        (handicaps.length ? '개인 핸디 순위 · 실제 타수' : '실제 타수 순위') +
         '</span></div>' + rows + '</div>' + roundScorecard(round);
 }
 
-function competition() {
-    const { rounds, handicaps, awards } = board.content;
+function predictionCard(missing) {
     const firstGuess = board.predictions[player];
-    const prediction = board.prediction_open
-        ? '<form id="predict-form">' + label('1일차 내 예상 타수', input('strokes', firstGuess,
-            'type="number" required min="18" max="300" inputmode="numeric"')) +
-            '<button class="primary">예상 타수 저장</button></form>'
-        : line(firstGuess == null ? '예상 타수 제출이 마감됐습니다.' : '제출한 예상 타수 ' + firstGuess + '타');
-    const ready = handicaps.every(v => v != null);
+    const form = board.prediction_open
+        ? '<form id="predict-form">' + label(escape(playerName(player - 1)) + '님의 예상 타수', input('strokes', firstGuess,
+            'type="number" required min="18" max="300" inputmode="numeric" placeholder="예상 총타수"')) +
+            '<button class="primary">' + (firstGuess == null ? '예상 타수 저장' : '예상 타수 수정') + '</button></form>'
+        : line(firstGuess == null ? '예상 타수 접수가 마감됐습니다.' : '내 예상 타수 ' + firstGuess + '타 · 접수 마감');
+    return card('<div class="game-heading">' + title('1일차 타수 예측') +
+        '<span>' + (board.roster.length - missing.length) + ' / ' + board.roster.length + '명 제출</span></div>' +
+        form + line(missing.length ? '미제출 · ' + missing.join(', ') : '전원 제출 완료', 'game-note'));
+}
+
+function winnerSummary(day, game) {
+    if (!game?.winners.length) return '';
+    const names = game.winners.map(w => w.name || teamNames(w)).join(' / ');
+    const best = game.winners[0].value;
+    const mark = day === 1 ? (best === 0 ? '적중' : '오차 ' + best + '타') :
+        day === 3 ? '네트 ' + best.toFixed(1) + '타' : '합계 ' + best + '타';
+    return '<span class="game-winner"><b>' + (game.winners.length > 1 ? '공동 우승' : '우승') +
+        '</b><strong>' + escape(names) + '</strong><span>' + mark + '</span></span>';
+}
+
+function teamList(day, teams, rounds) {
+    return '<div class="game-teams">' + teams.map(team => {
+        const heading = day === 2 ? '남 ' + team.ranks[0] + '위 · 여 ' + team.ranks[1] + '위' : team.name;
+        const details = team.members.map((i, n) => '<span>' + escape(playerName(i)) +
+            (team.strokes ? ' <b>' + team.strokes[n] + '</b>' : day === 2 ? ' <b>' + scoreSum(rounds[1].scores[i]) + '</b>' : '') +
+            '</span>').join('');
+        return '<div class="game-team' + (team.members.includes(player - 1) ? ' mine' : '') + '">' +
+            '<span class="team-label">' + heading + '</span><div class="team-members">' + details + '</div>' +
+            (team.value != null ? '<strong>' + team.value + '타</strong>' : '') + '</div>';
+    }).join('') + '</div>';
+}
+
+function eventDetail(day, state) {
+    const { games, rounds, missing, pairs, sides } = state;
+    const game = games[day];
+    const note = text => line(text, 'game-note');
+    if (day === 1) {
+        if (!rounds[1]) return note('라운드 전에 본인의 예상 타수를 제출해 주세요.');
+        return (game.rows.length ? table(['이름', '예상', '실제', '오차'], game.rows.map(r =>
+            [teamNames(r), r.guess + '타', r.total + '타', r.value ? r.value + '타' : '적중']), game.winners.length) : '') +
+            (missing.length ? note('미제출 · ' + missing.join(', ')) : '');
+    }
+    if (day === 2 || day === 4) {
+        if (!sides.length) return note('남녀 참가자 명단을 확인해 주세요.');
+        if (day === 4) return teamList(day, game?.rows || sides, rounds);
+        return (pairs.length ? note(game ? '1일차 순위 · 2일차 개인별 타수 및 합계' : '커플 편성 · 1일차 순위와 실제 타수') +
+            teamList(day, game?.rows || pairs, rounds) : note('1일차 스코어가 확정되면 세 팀이 자동 편성됩니다.')) +
+            note('1일차 동점 시 후반 9홀, 마지막 6홀, 마지막 3홀, 18번 홀의 타수를 차례로 비교합니다. 모두 같으면 참가 명단 순으로 정합니다.');
+    }
+    const peoriaRule = note('핸디 = (숨김 홀 타수 합계 × 1.5 − 코스 파) × 0.8') +
+        note('숨김 홀은 더블파까지 계산하며 핸디는 0~36타입니다.');
+    if (!game) return peoriaRule + (rounds[3] ? note('3일차 홀별 파를 확인해 주세요. 숨김 홀을 선정할 수 없습니다.') : '');
+    const half = start => game.hidden.slice(start, start + 6).map(i => i + 1).join(' · ');
+    return table(['이름', '실제', '숨김 12홀', '핸디', '네트'], game.rows.map(r =>
+        [teamNames(r), r.total, r.counted, r.handicap.toFixed(1), r.value.toFixed(1)]), game.winners.length) +
+        '<dl class="day-detail">' + detailRow('전반', half(0)) + detailRow('후반', half(6)) + '</dl>' +
+        peoriaRule + note('코스 파 ' + rounds[3].pars.reduce((sum, p) => sum + p, 0) + ' · 점수 정정 시 동일한 숨김 홀 적용');
+}
+
+function competition() {
+    const { handicaps, awards } = board.content;
+    const state = TourEvents.results(board);
+    const { rounds, games, missing } = state;
+    const ready = handicaps.length === board.roster.length && handicaps.every(Number.isFinite);
     const rankings = ready ? standings(rounds, handicaps) : [];
     let rank = 0;
     const rankingsHtml = rankings.map((p, i) => {
         if (i === 0 || rankings[i - 1].points !== p.points) rank = i + 1;
         return [rank + '위 · ' + playerName(p.i), number(p.points) + '점', p.birdies + '개'];
     });
-    const leaderboard = !ready ? line('개인 핸디를 등록하면 종합 순위를 계산합니다.') : !Object.keys(rounds).length
-        ? line('확정된 라운드 결과가 없습니다.')
+    const leaderboard = !ready ? line('종합 포인트는 개인 핸디 등록 후 집계됩니다.', 'game-note') : !Object.keys(rounds).length
+        ? line('확정된 라운드 결과가 없습니다.', 'game-note')
         : table(['종합 순위','누적 점수','버디'], rankingsHtml);
-    const winners = eventNames.map((name, i) => {
-        const round = rounds[i + 1];
-        const winner = eventWinner(i, rounds, handicaps, board.predictions);
-        return '<details class="event-card"><summary><span class="event-day">' +
-            (i + 1) + '일차</span><span class="event-title">' + name + '</span><span class="event-state">' +
-            (round ? '스코어 보기' : '결과 대기') + '</span></summary>' + line(eventRules[i]) +
-            (round ? roundResults(round, handicaps) : line('스코어 등록 전입니다.')) +
-            (winner ? line('우승 · ' + winner, 'day') : '') + '</details>';
+    const events = eventNames.map((name, i) => {
+        const day = i + 1;
+        const round = rounds[day];
+        const result = winnerSummary(day, games[day]);
+        const scan = board.scans?.find(s => s.day === day);
+        const status = scan?.status === '대기' ? '사진 판독 중' : result ? '결과 보기' :
+            scan?.status === '실패' && !round ? '판독 실패' : day === 2 && !rounds[1] ? '1일차 대기' :
+            day === 2 && !round ? '팀 편성 완료' : round ? '기록 확인' :
+            day === 1 && board.prediction_open ? '예측 접수 중' : '스코어 대기';
+        return '<details class="event-card" data-day="' + day + '"><summary><span class="event-day">' +
+            day + '일차</span><span class="event-title">' + name + '</span><span class="event-state">' +
+            status + '</span>' + result + '</summary>' + line(eventRules[i], 'event-rule') +
+            eventDetail(day, state) + (round ? roundResults(round, ready ? handicaps : []) : '') + '</details>';
     }).join('');
-    return card(title('투어 종합 순위') + line('핸디 적용 순위별 6~1점 · 동점은 해당 순위의 점수 평균') +
-        leaderboard) + (!rounds[1] ? card(title('1일차 타수 예측') + prediction) : '') +
-        winners + card(title('종합 및 특별시상') +
+    return (!rounds[1] ? predictionCard(missing) : '') + events +
+        card(title('투어 종합 순위') + line('개인 핸디 적용 순위별 6~1점 · 동점은 해당 순위의 평균 점수', 'game-note') +
+        leaderboard) + card(title('종합 및 특별시상') +
+        line('일자별 경기에서 1위가 여러 명이면 공동 우승입니다.', 'game-note') +
         line(awards || '투어 챔피언 · 버디왕 · 예언가상 · 발전왕 · 베스트 커플상 · 명랑골퍼상 · 오뚝이상 · 행운상', 'pre') +
-        line('이벤트 회비(안) 1인 50,000원 · 총 300,000원')) +
-        '';
+        line('이벤트 회비(안) 1인 50,000원 · 총 300,000원'));
 }
 
 function manage() {
-    const { days, rounds, drafts, handicaps, awards, lockPrediction } = admin.content;
-    const num = (name, value, high) => input(name, value, 'type="number" min="0" max="' + high + '" inputmode="numeric"');
+    const { rounds, drafts = {}, handicaps, awards, lockPrediction } = admin.content;
+    const birdies = (index, round) => input('birdies' + index, round?.scores[index].birdies,
+        'type="number" min="0" max="18" inputmode="numeric"' + (round?.pars?.length === 18 ? ' readonly' : ''));
     const scanRows = (board.scans || []).map(s => '<p class="scan-status">' + escape(s.day + '일차 · ' + s.status + (s.note ? ' · ' + s.note : '')) + '</p>').join('');
     return '<div class="row stack"><button class="primary" type="button" data-action="copy-link">참가 링크 복사</button>' +
         '<button type="button" data-action="logout">운영 로그아웃</button></div>' +
         '<details open><summary>스코어 사진 등록</summary>' + line('전반(OUT)·후반(IN) 사진을 선택하면 6명의 실제 홀별 타수를 판독합니다. 판독에 실패하면 아래에서 직접 수정할 수 있습니다.') +
-        '<form data-form="scan"><label>라운드<select name="day">' + days.map((_, i) =>
-            '<option value="' + (i + 1) + '">' + (i + 1) + '일차</option>').join('') + '</select></label>' +
+        line('1일차 사진 등록 시 예측이 마감됩니다. 3일차는 홀별 파도 사진에 포함해 주세요.', 'game-note') +
+        '<form data-form="scan"><label>라운드<select name="day">' + eventNames.map((name, i) =>
+            '<option value="' + (i + 1) + '">' + (i + 1) + '일차 · ' + name + '</option>').join('') + '</select></label>' +
         label('전반(OUT) 사진', '<input type="file" name="front" accept="image/*" capture="environment" required>') +
         label('후반(IN) 사진', '<input type="file" name="back" accept="image/*" capture="environment" required>') +
         line('한 화면에 6명이 모두 보이지 않으면 2조 사진도 함께 등록하세요.') +
@@ -354,30 +396,32 @@ function manage() {
         '<details><summary>핸디 · 시상 · 예상 타수 마감</summary><form data-form="settings">' +
         '<div class="row">' + board.roster.map((name, i) => label(escape(name) + ' 핸디',
             input('handicap' + i, handicaps[i], 'type="number" min="-10" max="54" step="1"'))).join('') +
-        '</div>' + label('1일차 예상 타수 접수', '<select name="lock"><option value="open">접수</option>' +
-            '<option value="closed"' + (lockPrediction ? ' selected' : '') + '>마감</option></select>') +
+        '</div>' + line('개인 핸디는 종합 포인트에만 적용됩니다.', 'game-note') +
+        (rounds[1]?.published ? line('1일차 예상 타수 접수 마감', 'game-note') :
+            label('1일차 예상 타수 접수', '<select name="lock"><option value="open">접수</option>' +
+            '<option value="closed"' + (lockPrediction ? ' selected' : '') + '>마감</option></select>')) +
         label('시상 결과', textarea('awards', awards, 5)) +
         '<button class="primary">대회 설정 저장</button></form></details>' +
-        days.map((_, i) => {
+        eventNames.map((name, i) => {
             const round = drafts[i + 1] || rounds[i + 1];
-            return '<details><summary>' + (i + 1) + '일차 스코어' + (rounds[i + 1]?.published ? ' · 결과 확정' : '') +
+            return '<details><summary>' + (i + 1) + '일차 스코어 · ' + name + (rounds[i + 1]?.published ? ' · 결과 확정' : '') +
                 (drafts[i + 1] ? ' · 임시 저장' : '') +
                 '</summary><form data-form="round" data-day="' + (i + 1) + '">' +
-                line('1~18번 홀 타수를 쉼표 또는 공백으로 입력하세요. 버디 수는 실제 기록을 입력합니다.') +
+                line('1~18번 홀 실제 타수를 공백이나 쉼표로 구분해 주세요. 홀별 파를 입력하면 버디 수가 자동 계산됩니다.', 'game-note') +
+                (i === 0 ? line('결과 확정 시 예측을 마감하고 2일차 커플을 편성합니다.', 'game-note') : '') +
+                label(i === 2 ? '홀별 파 · 신페리오 확정 시 필수' : '홀별 파(선택)',
+                    input('pars', round?.pars?.join(' ') || '', 'maxlength="95" placeholder="예) 4 5 3 4 …"')) +
                 board.roster.map((name, index) =>
                     '<h3>' + escape(name) + '</h3><div class="row">' +
                     label('홀별 실제 타수', input('holes' + index, round?.scores[index].holes.join(' '), 'maxlength="95" required')) +
-                    label('버디 수', num('birdies' + index, round?.scores[index].birdies, 18)) + '</div>').join('') +
-                label('홀별 파(선택)', input('pars', round?.pars?.join(' ') || '', 'maxlength="95"')) +
-                (i === 1 ? label('추첨 홀 번호 3개', input('draw', round?.draw.join(' '), 'maxlength="12"')) +
-                    '<button type="button" data-action="draw-holes">3홀 추첨</button>' : '') +
-                (i === 2 ? label('추첨 팀 세 조', textarea('pairs',
-                    round?.pairs.map(pair => pair.map(playerName).join(' ')).join('\n'), 3)) +
-                    '<button type="button" data-action="draw-pairs">3팀 추첨</button>' : '') +
+                    label('버디 수', birdies(index, round)) + '</div>').join('') +
                 '<button name="mode" value="draft">임시 저장</button><button class="primary" name="mode" value="publish">결과 확정</button>' +
                 '</form></details>';
         }).join('');
 }
+
+const parseHoles = text => text.trim() ? text.trim().split(/[\s,]+/).map(Number) : [];
+const birdieCount = (holes, pars) => holes.filter((n, h) => n === pars[h] - 1).length;
 
 function updateContent(form, publish) {
     const values = new FormData(form);
@@ -388,43 +432,29 @@ function updateContent(form, publish) {
     case 'settings':
         next.handicaps = board.roster.map((_, i) => optionalNumber('handicap' + i));
         next.awards = get('awards');
-        next.lockPrediction = get('lock') === 'closed';
+        next.lockPrediction = next.rounds[1]?.published === true || get('lock') === 'closed';
         break;
     case 'round': {
         const day = Number(form.dataset.day);
-        const list = value => value ? value.split(/[\s,]+/).map(Number) : [];
-        const scores = board.roster.map((_, i) => ({
-            holes: list(get('holes' + i)),
-            birdies: optionalNumber('birdies' + i)
-        }));
-        if (scores.some(r => r.holes.length !== 18 || r.holes.some(n => !Number.isInteger(n) || n < 1 || n > 30)
-            || r.birdies == null)) throw new Error('참가자 전원의 홀별 타수 18개(각 1~30타)와 버디 수를 입력해 주세요.');
-        const draw = day === 2 ? list(get('draw')) : [];
-        if ((draw.length || day === 2 && publish) && (new Set(draw).size !== 3 || draw.length !== 3
-            || draw.some(n => !Number.isInteger(n) || n < 1 || n > 18))) {
-            throw new Error('추첨 홀 번호는 중복 없이 1~18번 중 세 개를 입력해 주세요.');
-        }
-        const pairText = day === 3 ? get('pairs') : '';
-        const pairs = pairText ? pairText.split(/\n+/).map(entry => entry.trim().split(/[\s,]+/)
-            .map(name => board.roster.indexOf(name))) : [];
-        if ((pairs.length || day === 3 && publish) && (pairs.length !== 3 || pairs.some(pair => pair.length !== 2)
-            || pairs.flat().includes(-1) || new Set(pairs.flat()).size !== 6)) {
-            throw new Error('추첨 팀을 한 줄에 두 명씩, 참가자 6명을 한 번씩 입력해 주세요.');
-        }
-        if (publish && day !== 1 && !next.handicaps.every(v => v != null)) {
-            throw new Error('대회 설정에서 참가자 6명의 핸디를 먼저 저장해 주세요.');
-        }
-        if (publish && day === 4 && ![1, 2, 3].every(d => next.rounds[d]?.published)) {
-            throw new Error('1~3일차 결과를 먼저 확정해 주세요.');
-        }
-        const pars = list(get('pars'));
-        if (pars.length && (pars.length !== 18 || pars.some(n => !Number.isInteger(n) || n < 3 || n > 6)))
-            throw new Error('홀별 파는 18개를 입력하거나 비워 주세요.');
-        const result = { scores, draw, pairs, published: publish, ...(pars.length ? { pars } : {}) };
+        const pars = parseHoles(get('pars'));
+        if (pars.length && !TourEvents.validHoles(pars, 3, 6))
+            throw new Error('홀별 파는 3~6 사이의 숫자 18개를 입력해 주세요.');
+        if (day === 3 && publish && !TourEvents.hiddenHoles(pars, 0))
+            throw new Error('신페리오 계산에 필요한 18개 홀의 파를 확인해 주세요. 전·후반 각 6홀의 파 합계가 48이어야 합니다.');
+        const scores = board.roster.map((name, i) => {
+            const holes = parseHoles(get('holes' + i));
+            if (!TourEvents.validHoles(holes, 1, 30))
+                throw new Error(name + '님의 홀별 타수 18개(각 1~30타)를 확인해 주세요.');
+            const birdies = pars.length ? birdieCount(holes, pars) : optionalNumber('birdies' + i);
+            if (birdies == null) throw new Error(name + '님의 버디 수 또는 홀별 파를 입력해 주세요.');
+            return { holes, birdies };
+        });
+        const result = { scores, published: publish, ...(pars.length ? { pars } : {}) };
+        next.drafts ??= {};
         if (publish) {
+            TourEvents.prepare(next, day);
             next.rounds[day] = result;
             delete next.drafts[day];
-            if (day === 1) next.lockPrediction = true;
         } else {
             next.drafts[day] = result;
         }
@@ -434,13 +464,42 @@ function updateContent(form, publish) {
     return next;
 }
 
-async function refresh() {
+async function refresh(background = false) {
+    const version = ++readVersion;
     const updated = await rpc('read');
+    if (version !== readVersion) return;
     if (!updated) throw new Error('유효한 일본 골프투어 참가 링크를 열어 주세요.');
-    const before = JSON.stringify(board);
+    if (background && (document.activeElement?.closest('#predict-form, [data-form]') ||
+        (operatorOpen && document.querySelector('#operator-content form[data-editing]')))) return;
+    if (JSON.stringify(board) === JSON.stringify(updated)) return;
+    // 사진 판독이 완료되면 운영 화면도 새 버전에서 정정할 수 있어야 한다.
+    if (admin && ownerKey && JSON.stringify(admin.content.rounds) !== JSON.stringify(updated.content.rounds)) {
+        const latest = await rpc('manage', { p_owner: ownerKey });
+        if (version !== readVersion || !ownerKey) return;
+        admin = latest;
+    }
     board = updated;
-    if (before !== JSON.stringify(board) &&
-        !document.activeElement?.closest('#predict-form, [data-form]')) render();
+    render();
+}
+
+async function saveContent(content) {
+    const result = await rpc('manage', {
+        p_owner: ownerKey, p_revision: admin.revision, p_content: content
+    });
+    if (!result) throw new Error('운영 인증이 만료됐습니다. 비밀번호로 다시 인증해 주세요.');
+    if (result.conflict) {
+        admin = await rpc('manage', { p_owner: ownerKey });
+        await refresh();
+        throw new Error('다른 기기 또는 사진 판독으로 기록이 변경됐습니다. 최신 기록을 확인한 후 다시 저장해 주세요.');
+    }
+    admin = result;
+}
+
+async function prepareScan(day) {
+    const next = structuredClone(admin.content);
+    TourEvents.prepare(next, day);
+    if (next.lockPrediction !== admin.content.lockPrediction || next.peoriaSeed !== admin.content.peoriaSeed)
+        await saveContent(next);
 }
 
 async function uploadScanImage(file, day, half) {
@@ -473,6 +532,7 @@ $('join-form').addEventListener('submit', e => {
 });
 $('profile').addEventListener('click', () => {
     localStorage.removeItem(playerStorage);
+    admin = ownerKey = null;
     player = 0;
     view = 'schedule';
     operatorOpen = false;
@@ -537,27 +597,21 @@ async function handleAction(e) {
             status('계좌를 복사했습니다.');
         } catch { status('계좌를 길게 눌러 복사해 주세요.', true); }
     }
-    if (action === 'draw-holes' || action === 'draw-pairs') {
-        const form = e.target.closest('form');
-        const shuffle = list => {
-            for (let i = list.length - 1; i > 0; i--) {
-                const j = Math.floor(Math.random() * (i + 1));
-                [list[i], list[j]] = [list[j], list[i]];
-            }
-            return list;
-        };
-        if (action === 'draw-holes') {
-            form.elements.draw.value = shuffle(Array.from({ length: 18 }, (_, i) => i + 1))
-                .slice(0, 3).sort((a, b) => a - b).join(' ');
-        } else {
-            // The roster is ordered as men at indices 0, 2, 5, then their partners from 1, 3, 4.
-            const partners = shuffle([1, 3, 4]);
-            form.elements.pairs.value = [0, 2, 5].map((index, i) =>
-                playerName(index) + ' ' + playerName(partners[i])).join('\n');
-        }
-    }
 }
 $('view').addEventListener('submit', handleSubmit);
+$('operator-content').addEventListener('input', e => {
+    const form = e.target.form;
+    if (!form) return;
+    form.dataset.editing = 'true';
+    if (form.dataset.form !== 'round') return;
+    const pars = parseHoles(form.elements.pars.value);
+    board.roster.forEach((_, i) => {
+        const holes = parseHoles(form.elements['holes' + i].value);
+        const birdies = form.elements['birdies' + i];
+        birdies.readOnly = TourEvents.validHoles(pars, 3, 6);
+        if (birdies.readOnly) birdies.value = TourEvents.validHoles(holes, 1, 30) ? birdieCount(holes, pars) : '';
+    });
+});
 $('operator-content').addEventListener('submit', handleSubmit);
 async function handleSubmit(e) {
     e.preventDefault();
@@ -588,6 +642,7 @@ async function handleSubmit(e) {
             const back = await uploadScanImage(form.elements.back.files[0], day, 'in');
             const front2 = secondFront ? await uploadScanImage(secondFront, day, 'out2') : null;
             const back2 = secondBack ? await uploadScanImage(secondBack, day, 'in2') : null;
+            await prepareScan(day);
             if (!await rpc('scan_submit', { p_owner: ownerKey, p_day: day, p_front: front, p_back: back,
                 p_front2: front2, p_back2: back2 }))
                 throw new Error('사진 판독 요청을 저장하지 못했습니다.');
@@ -599,18 +654,17 @@ async function handleSubmit(e) {
             return;
         }
         const content = updateContent(form, submitMode === 'publish');
-        const result = await rpc('manage', {
-            p_owner: ownerKey, p_revision: admin.revision, p_content: content
-        });
-        if (!result) throw new Error('운영 인증이 만료됐습니다. 비밀번호로 다시 인증해 주세요.');
-        if (result.conflict) {
-            admin = await rpc('manage', { p_owner: ownerKey });
-            throw new Error('다른 기기에서 먼저 수정했습니다. 입력 내용을 확인한 후 다시 저장해 주세요.');
+        await saveContent(content);
+        if (submitMode === 'publish') {
+            view = 'competition';
+            operatorOpen = false;
         }
-        admin = result;
         await refresh();
         render();
         status(submitMode === 'publish' ? '결과를 확정했습니다.' : '저장했습니다.');
+        if (submitMode === 'publish') {
+            $('view').querySelector('.event-card[data-day="' + form.dataset.day + '"]')?.scrollIntoView({ block: 'center' });
+        }
     } catch (err) {
         status(err.message, true);
         $('status').scrollIntoView({ block: 'nearest' });
@@ -628,7 +682,7 @@ async function start() {
     status();
     render();
     const refreshVisible = () => {
-        if (board && document.visibilityState === 'visible') refresh().catch(() => {});
+        if (board && document.visibilityState === 'visible') refresh(true).catch(() => {});
     };
     document.addEventListener('visibilitychange', refreshVisible);
     setInterval(refreshVisible, 30000);
