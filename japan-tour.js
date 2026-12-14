@@ -229,20 +229,6 @@ const scoreSum = TourEvents.gross;
 const playerName = index => board.roster[index];
 const teamNames = team => team.members.map(playerName).join(' · ');
 
-function standings(rounds, handicaps) {
-    const players = handicaps.map((_, i) => ({ i, points: 0, birdies: 0 }));
-    for (const round of Object.values(rounds)) {
-        const nets = round.scores.map((row, i) => scoreSum(row) - handicaps[i]);
-        players.forEach(({ i }) => {
-            const better = nets.filter(n => n < nets[i]).length;
-            const tied = nets.filter(n => n === nets[i]).length;
-            players[i].points += players.length - better - (tied - 1) / 2;
-            players[i].birdies += TourEvents.marks(round.scores[i], round.pars).birdies;
-        });
-    }
-    return players.sort((a, b) => b.points - a.points);
-}
-
 function roundScorecard(round) {
     const headers = ['홀', ...board.roster];
     const rows = [];
@@ -396,15 +382,6 @@ function competition() {
     const state = TourEvents.results(board);
     const { rounds, games, missing } = state;
     const ready = handicaps.length === board.roster.length && handicaps.every(Number.isFinite);
-    const rankings = ready ? standings(rounds, handicaps) : [];
-    let rank = 0;
-    const rankingsHtml = rankings.map((p, i) => {
-        if (i === 0 || rankings[i - 1].points !== p.points) rank = i + 1;
-        return [rank + '위 · ' + playerName(p.i), number(p.points) + '점', p.birdies + '개'];
-    });
-    const leaderboard = !ready ? line('종합 포인트는 개인 핸디 등록 후 집계됩니다.', 'game-note') : !Object.keys(rounds).length
-        ? line('확정된 라운드 결과가 없습니다.', 'game-note')
-        : table(['종합 순위','누적 점수','버디'], rankingsHtml);
     const events = eventNames.map((name, i) => {
         const day = i + 1;
         const round = rounds[day];
@@ -419,9 +396,7 @@ function competition() {
             status + '</span>' + result + '</summary>' + line(eventRules[i], 'event-rule') +
             eventDetail(day, state) + (round ? roundResults(round, ready ? handicaps : []) : '') + '</details>';
     }).join('');
-    return (!rounds[1] ? predictionCard(missing) : '') + events +
-        card(title('핸디 포인트 순위') + line('개인 핸디 적용 순위별 6~1점 · 동점은 해당 순위의 평균 점수', 'game-note') +
-        leaderboard) + awardsCard(state);
+    return (!rounds[1] ? predictionCard(missing) : '') + events + awardsCard(state);
 }
 
 function manage() {
@@ -448,7 +423,7 @@ function manage() {
         '<details><summary>핸디 · 예상 타수 마감</summary><form data-form="settings">' +
         '<div class="row">' + board.roster.map((name, i) => label(escape(name) + ' 핸디',
             input('handicap' + i, handicaps[i], 'type="number" min="-10" max="54" step="1"'))).join('') +
-        '</div>' + line('개인 핸디는 종합 포인트에만 적용됩니다.', 'game-note') +
+        '</div>' + line('개인 핸디는 라운드 결과의 개인 순위에 적용됩니다.', 'game-note') +
         (rounds[1]?.published ? line('1일차 예상 타수 접수 마감', 'game-note') :
             label('1일차 예상 타수 접수', '<select name="lock"><option value="open">접수</option>' +
             '<option value="closed"' + (lockPrediction ? ' selected' : '') + '>마감</option></select>')) +
