@@ -53,9 +53,9 @@ if (process.argv.includes('--sql')) {
         "select '미션 수령 14건 · 티타임 경계 10건 검증 통과' as result;\n");
 } else {
     (async () => {
-        const key = 'test-service-key';
+        const key = 'header.' + Buffer.from(JSON.stringify({ role: 'service_role' })).toString('base64url') + '.test';
         let handler, jobs = [], calls = [], pushes = [], failures = {}, vapidCalls = 0;
-        const sandbox = { Request, Response, Date, JSON, console: { error() {} },
+        const sandbox = { Request, Response, Date, JSON, atob, console: { error() {} },
             Deno: { env: { get: name => name === 'SUPABASE_URL' ? 'https://test.invalid' : key }, serve: fn => { handler = fn; } },
             webpush: { setVapidDetails() { vapidCalls++; }, async sendNotification(sub, body, options) {
                 assert.ok(options.TTL > 0 && options.TTL <= 3600);

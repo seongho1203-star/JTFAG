@@ -3,9 +3,9 @@ import webpush from 'npm:web-push@3.6.7';
 
 const url = Deno.env.get('SUPABASE_URL') || '';
 const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
-async function rpc(name, body) {
+async function rpc(name, body, callerKey = key) {
     const res = await fetch(url + '/rest/v1/rpc/' + name, {
-        method: 'POST', headers: { apikey: key, Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+        method: 'POST', headers: { apikey: key, Authorization: 'Bearer ' + callerKey, 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
     });
     if (!res.ok) throw new Error('알림 작업 처리 실패 (' + res.status + ')');
@@ -14,10 +14,15 @@ async function rpc(name, body) {
 
 Deno.serve(async req => {
     if (req.method !== 'POST') return new Response(null, { status: 405 });
-    if (!key || req.headers.get('Authorization') !== 'Bearer ' + key) return new Response(null, { status: 401 });
+    const caller = (req.headers.get('Authorization') || '').replace(/^Bearer /, '');
+    try {
+        const claims = JSON.parse(atob(caller.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+        if (!key || claims.role !== 'service_role') return new Response(null, { status: 401 });
+    } catch { return new Response(null, { status: 401 }); }
     try {
         const { dryRun = false } = await req.json();
-        const cfg = await rpc('mission_reminder_jobs', { p_dry_run: dryRun === true });
+        // Gateway의 JWT 검증에 더해, 호출자의 토큰으로 서비스 전용 RPC 권한을 확인한다.
+        const cfg = await rpc('mission_reminder_jobs', { p_dry_run: dryRun === true }, caller);
         if (dryRun === true) return Response.json({ dryRun: true, eligibleDevices: cfg.jobs.length });
         let sent = 0, failed = 0;
         if (cfg.jobs.length) webpush.setVapidDetails(cfg.subject, cfg.vapidPublic, cfg.vapidPrivate);
