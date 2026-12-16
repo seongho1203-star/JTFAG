@@ -1,0 +1,32 @@
+name: 미션 수령 알림 설정
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'mission.js'
+      - 'api.js'
+      - 'scripts/configure-mission-reminder.js'
+      - 'supabase/mission-reminder.sql'
+      - 'supabase/functions/mission-reminder/**'
+      - '.github/workflows/mission-reminder.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: configure-mission-reminder
+  cancel-in-progress: false
+jobs:
+  configure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: 기존 푸시 키와 미션 수령 규칙 연결
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+        run: node scripts/configure-mission-reminder.js
